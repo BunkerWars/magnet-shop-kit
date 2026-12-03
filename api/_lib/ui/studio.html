@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Studio · {{STORE_LOGO}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f3b52'/%3E%3Crect x='8' y='6' width='16' height='20' rx='2' fill='%23f5a3c7'/%3E%3C/svg%3E">
+<!-- Print Studio: drop photos in, get exact-size print PDFs for the magnet press and the PVC card tray.
+     Self-contained on purpose — no CDN, no build. Open this file straight from disk (npm run studio) and it works offline;
+     served at /admin/studio it can also pull photos from paid orders. -->
+<style>
+  :root { --pink:#f5a3c7; --pink-deep:#ee86b4; --navy:#0f3b52; --navy-deep:#0a2b3d; --bg:#f7f3ec; --card:#fff; --line:#e6dfd3; --line-2:#efe9df; --ink:#1b2b36; --muted:#6b7a86; --ok:#2e9e6b; --warn:#d99a00; --bad:#c0392b; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; }
+  body { font-family:'Nunito','Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--ink); font-size:14px; line-height:1.45; }
+  button { font:inherit; cursor:pointer; }
+  input, select { font:inherit; padding:.42rem .55rem; border:1px solid var(--line); border-radius:8px; background:#fff; width:100%; color:var(--ink); }
+  input:focus, select:focus { outline:none; border-color:var(--navy); box-shadow:0 0 0 3px rgba(15,59,82,.12); }
+  input[type=checkbox] { width:auto; }
+  label { display:block; font-size:.78rem; font-weight:700; color:var(--muted); margin:.55rem 0 0; }
+  label > input, label > select { margin-top:.2rem; }
+  label.chk { display:flex; gap:.45rem; align-items:center; color:var(--ink); font-size:.85rem; }
+  .btn { padding:.5rem .9rem; border:1px solid var(--navy); border-radius:8px; background:var(--navy); color:#fff; font-weight:700; font-size:.85rem; display:inline-flex; align-items:center; justify-content:center; gap:.35rem; white-space:nowrap; text-decoration:none; }
+  .btn:hover { background:var(--navy-deep); }
+  .btn.pink { background:var(--pink); border-color:var(--pink); color:var(--navy); } .btn.pink:hover { background:var(--pink-deep); border-color:var(--pink-deep); }
+  .btn.ghost { background:#fff; color:var(--navy); border-color:var(--line); } .btn.ghost:hover { background:var(--line-2); }
+  .btn.sm { padding:.32rem .6rem; font-size:.8rem; }
+  .btn.big { width:100%; padding:.75rem; font-size:.95rem; margin-top:.9rem; }
+  .btn.wide { width:100%; margin-top:.45rem; }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .lnk { background:none; border:0; padding:0; color:var(--navy); font-weight:700; text-decoration:underline; text-underline-offset:2px; font-size:.8rem; cursor:pointer; }
+  .ic { width:28px; height:28px; border-radius:7px; border:1px solid var(--line); background:#fff; color:var(--navy); font-weight:800; line-height:1; padding:0; }
+  .ic:hover { background:var(--line-2); } .ic:disabled { opacity:.4; cursor:default; }
+  .grow { flex:1; }
+  .muted { color:var(--muted); }
+  .hint { font-size:.75rem; color:var(--muted); margin:.45rem 0 0; }
+
+  .top { background:var(--navy); color:#fff; display:flex; align-items:center; gap:1.2rem; padding:.55rem 1.1rem; position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  .brand { font-family:'Pacifico','Brush Script MT',cursive; color:var(--pink); font-size:1.5rem; line-height:1; }
+  .brand small { font-family:'Nunito','Segoe UI',sans-serif; color:rgba(255,255,255,.7); font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; font-weight:800; margin-left:.4rem; }
+  .tabs { display:flex; gap:.25rem; }
+  .tabs button { background:none; border:0; color:rgba(255,255,255,.75); padding:.45rem .85rem; border-radius:8px; font-weight:800; }
+  .tabs button:hover { background:rgba(255,255,255,.08); color:#fff; }
+  .tabs button.on { background:rgba(255,255,255,.16); color:#fff; }
+  .conn { margin-left:auto; font-size:.78rem; color:rgba(255,255,255,.7); }
+  .conn a { color:var(--pink); }
+  .conn b { color:#9fe3c2; }
+
+  .tab { display:none; grid-template-columns:290px minmax(0,1fr) 400px; gap:1rem; padding:1rem; align-items:start; }
+  .tab.on { display:grid; }
+  .panel, .preview, .work { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:.9rem 1rem 1rem; }
+  .panel, .preview { position:sticky; top:62px; max-height:calc(100vh - 76px); overflow:auto; }
+  .panel h3 { margin:0; font-size:.95rem; color:var(--navy); }
+  .panel h4 { margin:1rem 0 0; font-size:.8rem; color:var(--navy); text-transform:uppercase; letter-spacing:.06em; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .row3 { display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:.45rem; align-items:end; }
+  details { margin-top:.6rem; border:1px solid var(--line-2); border-radius:9px; padding:.4rem .6rem .6rem; }
+  details > summary { cursor:pointer; font-weight:800; font-size:.82rem; color:var(--navy); }
+  details.tips ol { padding-left:1.1rem; margin:.4rem 0 0; font-size:.8rem; }
+  details.tips li { margin:.3rem 0; }
+  .stat { margin-top:.9rem; background:var(--line-2); border-radius:9px; padding:.55rem .7rem; font-size:.82rem; }
+  .stat b { color:var(--navy); }
+  .stat .bad { color:var(--bad); font-weight:700; }
+
+  .bar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+  .bar select { width:auto; max-width:320px; }
+  .drop { margin-top:.8rem; border:2px dashed #d8cfc1; border-radius:12px; padding:1.4rem 1rem; text-align:center; color:var(--muted); display:flex; flex-direction:column; gap:.2rem; transition:background .12s, border-color .12s; }
+  .drop b { color:var(--navy); font-size:1rem; }
+  .drop.small { padding:.6rem .8rem; flex-direction:row; align-items:center; gap:.7rem; text-align:left; margin-top:0; }
+  body.dragging .tab.on .drop, .drop.hot { border-color:var(--pink-deep); background:#fdf0f6; }
+  [data-backdrop].hot { outline:2px dashed var(--pink-deep); outline-offset:2px; background:#fdf0f6; }
+
+  .grid { display:flex; flex-wrap:wrap; gap:.8rem; margin-top:.9rem; }
+  .tile { background:#fff; border:1px solid var(--line); border-radius:10px; padding:.45rem; display:flex; flex-direction:column; gap:.35rem; width:min-content; min-width:150px; }
+  .tile canvas { display:block; border-radius:4px; cursor:pointer; background:#eee; margin:0 auto; }
+  .tile .meta { display:flex; gap:.4rem; align-items:center; font-size:.74rem; }
+  .tile .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; color:var(--muted); }
+  .tile .ctrls { display:flex; gap:.3rem; align-items:center; }
+  .tile .ctrls .ic { width:26px; height:26px; font-size:.8rem; }
+  .copies { display:inline-flex; align-items:center; gap:.3rem; font-size:.78rem; color:var(--muted); }
+  .copies b { min-width:1.4em; text-align:center; color:var(--ink); }
+  .tile .err { font-size:.75rem; color:var(--bad); max-width:150px; }
+  .tile .loading { width:140px; height:150px; display:grid; place-items:center; color:var(--muted); font-size:.8rem; background:var(--line-2); border-radius:4px; }
+  .backrow { display:flex; gap:.4rem; align-items:center; font-size:.74rem; border-top:1px solid var(--line-2); padding-top:.35rem; border-radius:6px; }
+  .backrow canvas { height:44px; }
+  .dpi { font-size:.68rem; font-weight:800; border-radius:999px; padding:.05rem .45rem; white-space:nowrap; }
+  .dpi.ok { background:#e3f4ec; color:var(--ok); } .dpi.warn { background:#fdf1d6; color:#9a6c00; } .dpi.bad { background:#f9e0dd; color:var(--bad); }
+
+  .phead { display:flex; align-items:center; gap:.4rem; margin-bottom:.6rem; font-size:.85rem; }
+  .preview canvas { display:block; margin:0 auto; box-shadow:0 1px 3px rgba(0,0,0,.15), 0 6px 18px rgba(15,59,82,.08); border-radius:2px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:0; background:#fff; padding:.25rem .6rem; font-size:.78rem; font-weight:700; color:var(--muted); }
+  .seg button.on { background:var(--navy); color:#fff; }
+
+  .modal { position:fixed; inset:0; background:rgba(10,30,42,.6); display:grid; place-items:center; z-index:20; padding:1rem; }
+  .modal[hidden] { display:none; }
+  .edbox { background:#fff; border-radius:14px; width:min(980px, 100%); padding:.8rem 1rem 1rem; box-shadow:0 20px 60px rgba(0,0,0,.35); }
+  .edhead { display:flex; gap:.6rem; align-items:center; margin-bottom:.6rem; }
+  .edhead b { color:var(--navy); }
+  #edCv { width:100%; height:min(62vh, 560px); display:block; border-radius:10px; cursor:grab; touch-action:none; }
+  #edCv.grabbing { cursor:grabbing; }
+  .edbar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-top:.7rem; }
+  .edbar .zoom { display:flex; align-items:center; gap:.5rem; margin:0; color:var(--ink); font-size:.82rem; }
+  .edbar .zoom input { width:160px; padding:0; }
+  .key { display:inline-block; width:14px; height:10px; border-radius:2px; vertical-align:middle; }
+  .key.face { border:2px solid var(--pink-deep); }
+
+  .toast { position:fixed; left:50%; bottom:1.2rem; transform:translateX(-50%); background:var(--navy); color:#fff; padding:.6rem 1rem; border-radius:10px; font-weight:700; font-size:.85rem; z-index:30; box-shadow:0 8px 24px rgba(0,0,0,.25); max-width:90vw; }
+  .toast[hidden] { display:none; }
+
+  @media (max-width: 1180px) {
+    .tab { grid-template-columns:270px minmax(0,1fr); }
+    .preview { grid-column:1 / -1; position:static; max-height:none; }
+  }
+  @media (max-width: 760px) {
+    .tab { grid-template-columns:1fr; padding:.6rem; }
+    .panel { position:static; max-height:none; }
+    .conn { margin-left:0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">{{STORE_LOGO}}<small>Print Studio</small></div>
+  <nav class="tabs"><button data-tab="mag" class="on">🧲 Magnets</button><button data-tab="pvc">💳 PVC cards</button></nav>
+  <div class="conn" id="conn">Offline · everything stays on this computer</div>
+</header>
+
+<!-- ============================ MAGNETS ============================ -->
+<main class="tab on" id="tab-mag">
+  <aside class="panel">
+    <h3>Press &amp; paper</h3>
+    <label>Magnet size<select id="mProfile"></select></label>
+    <details id="mGeo"><summary>Press geometry (inches)</summary>
+      <div class="row2"><label>Cut width<input type="number" step="0.01" min="0.5" data-geo="w"></label><label>Cut height<input type="number" step="0.01" min="0.5" data-geo="h"></label></div>
+      <div class="row2"><label>Face width<input type="number" step="0.01" min="0" data-geo="faceW"></label><label>Face height<input type="number" step="0.01" min="0" data-geo="faceH"></label></div>
+      <div class="row2"><label>Face corner radius<input type="number" step="0.01" min="0" data-geo="faceR"></label><label>Overprint<input type="number" step="0.005" min="0" data-geo="over"></label></div>
+      <p class="hint"><b>Cut</b> = the size of the paper piece the punch or trimmer cuts out (Titan 2.5×3.5: 3.17×4.17). <b>Face</b> = what shows on the front after pressing; the rest wraps around the edge. <b>Overprint</b> = extra photo past the cut, so an off-centre punch still never shows white.</p>
+      <button class="lnk" id="mGeoReset">Reset this size to defaults</button>
+    </details>
+    <div class="row2">
+      <label>Paper<select id="mPaper"></select></label>
+      <label>Resolution<select id="mPpi"><option value="300">300 dpi</option><option value="360">360 dpi · Epson native</option></select></label>
+    </div>
+    <div class="row2">
+      <label>Margin (in)<input type="number" id="mMargin" step="0.05" min="0"></label>
+      <label>Gap (in)<input type="number" id="mGap" step="0.05" min="0"></label>
+    </div>
+    <label>Cut guides<select id="mGuide">
+      <option value="outline">Outer cut line (punch)</option>
+      <option value="marks">Crop marks in the margins (trimmer)</option>
+      <option value="none">None</option>
+    </select></label>
+    <div id="mTrimBox">
+      <label class="chk"><input type="checkbox" id="mTrim"> Guillotine lines: cut each piece out to</label>
+      <div class="row2"><label>Width (in)<input type="number" id="mTrimW" step="0.01" min="0"></label><label>Height (in)<input type="number" id="mTrimH" step="0.01" min="0"></label></div>
+      <p class="hint">Set this to the opening of your punch, so a cut-out piece drops in centred. Pieces touch, so one cut separates two: cut the long lines first, then across each strip. 6 fit on Letter when the height is 4.25 or less.</p>
+    </div>
+    <details id="mEdge" open><summary>Edge: our info on the wrap</summary>
+      <label>Edge<select id="eMode"><option value="info">White, with our info (saves ink)</option><option value="photo">Photo wraps all the way around</option></select></label>
+      <div id="eFields">
+        <label>Top edge text<input id="eTop" maxlength="60"></label>
+        <label>Bottom edge text<input id="eBottom" maxlength="60"></label>
+        <label>Side edges text<input id="eSides" maxlength="60" placeholder="(none)"></label>
+        <div class="row2"><label>Text size (pt)<input type="number" id="eSize" step="0.5" min="3" max="14"></label><label>Color<input type="color" id="eColor" style="height:2.2rem;padding:.15rem"></label></div>
+        <div class="row2"><label>Text from front edge (in)<input type="number" id="eDist" step="0.01" min="0" placeholder="auto"></label><label>Photo past front (in)<input type="number" id="eBleed" step="0.01" min="0"></label></div>
+        <label class="chk"><input type="checkbox" id="eFlip"> Flip top &amp; bottom text so it reads right side up on the back</label>
+        <p class="hint">Use <b>{order}</b> for the order number. Leave a box empty for no text there. The photo runs ⅛″ past the front, over the bend onto the back, so no white shows on the front or sides; if the picture ends early, its edge colour is stretched to fill, never copied. Our text sits on the white rim on the back, just past the photo. If it shows on the side, raise <b>Text from front edge</b> (try 0.19); if it hides under the back plate, lower it (try 0.16).</p>
+      </div>
+      <p class="hint" id="eNoWrap" hidden>This size has no wrap; it's cut flat.</p>
+    </details>
+    <label class="chk" id="mTightRow"><input type="checkbox" id="mTight"> Squeeze in a 6th piece when it saves a sheet</label>
+    <label class="chk"><input type="checkbox" id="mLabels"> Print a small label under each piece</label>
+    <div class="stat" id="mStat"></div>
+    <button class="btn pink big" id="mPdf">⬇ Download print PDF</button>
+    <button class="btn ghost wide" id="mTest">Test sheet — check the punch</button>
+    <details class="tips"><summary>How to print magnets</summary>
+      <ol>
+        <li>Open the PDF and print at <b>100% / Actual size</b>, never "Fit to page". Letter paper, borderless off.</li>
+        <li>Epson ET-2800 + Koala glossy: paper type <b>Premium Photo Paper Glossy</b>, quality <b>High</b>.</li>
+        <li>Once, measure the 1-inch square on the test sheet with a ruler. If it isn't exactly 1", the print was scaled.</li>
+        <li>Let dye ink dry ~10 minutes before punching. It smudges on glossy when fresh.</li>
+        <li>Guillotine lines on: cut the long lines that run the full sheet first, then cut each strip across at its lines. Each piece comes out the size in the panel and drops into the punch centred.</li>
+        <li>The box around each photo is exactly where the die cuts: line the punch window up with it on all four sides. Nothing is printed outside it.</li>
+      </ol>
+    </details>
+  </aside>
+
+  <section class="work">
+    <div class="bar">
+      <label class="btn" style="margin:0">＋ Add photos<input type="file" id="mFiles" accept="image/*" multiple hidden></label>
+      <label class="btn ghost" style="margin:0">Add a folder<input type="file" id="mFolder" webkitdirectory multiple hidden></label>
+      <select id="mOrder" hidden><option value="">Import a paid order…</option></select>
+      <span class="grow"></span>
+      <button class="btn ghost" id="mClear">Clear all</button>
+    </div>
+    <div class="drop" id="mDrop"><b>Drop photos or a whole folder here</b><span>JPEG, PNG or WebP. Each one is auto-cropped to the press size; click any piece to adjust it.</span></div>
+    <div class="grid" id="mGrid"></div>
+  </section>
+
+  <aside class="preview">
+    <div class="phead"><b>Sheet preview</b><span class="grow"></span><button class="ic" id="mPrev" title="Previous sheet">‹</button><span id="mPage">1 / 1</span><button class="ic" id="mNext" title="Next sheet">›</button></div>
+    <canvas id="mSheet"></canvas>
+    <p class="hint">Exact layout of the PDF. Pale boxes are empty spots.</p>
+  </aside>
+</main>
+
+<!-- ============================ PVC CARDS ============================ -->
+<main class="tab" id="tab-pvc">
+  <aside class="panel">
+    <h3>Card &amp; tray</h3>
+    <p class="hint" style="margin-top:.3rem">CR80 card · 3.375 × 2.125 in · 85.6 × 54 mm</p>
+    <div class="row2">
+      <label>Bleed (mm)<input type="number" id="pBleed" step="0.25" min="0"></label>
+      <label>Safe margin (mm)<input type="number" id="pSafe" step="0.5" min="0"></label>
+    </div>
+    <h4>Tray page</h4>
+    <div class="row2">
+      <label>Page width (mm)<input type="number" id="pW" step="1" min="60"></label>
+      <label>Page height (mm)<input type="number" id="pH" step="1" min="60"></label>
+    </div>
+    <div class="row3"><label>Slot 1 · top-left</label><label>X mm<input type="number" id="pS0x" step="0.1"></label><label>Y mm<input type="number" id="pS0y" step="0.1"></label></div>
+    <div class="row3"><label class="chk" style="margin-bottom:.45rem"><input type="checkbox" id="pS1on"> Slot 2</label><label>X mm<input type="number" id="pS1x" step="0.1"></label><label>Y mm<input type="number" id="pS1y" step="0.1"></label></div>
+    <p class="hint">Starting guesses for the Canon multi-purpose card tray. Print the calibration page once and fix them from the rulers.</p>
+    <div class="row2">
+      <label>Backs<select id="pBackRot"><option value="0">Same way up</option><option value="180">Upside down</option></select></label>
+      <label>Resolution<select id="pPpi"><option value="300">300 dpi</option><option value="600">600 dpi</option></select></label>
+    </div>
+    <div class="stat" id="pStat"></div>
+    <button class="btn pink big" id="pFront">⬇ Fronts PDF</button>
+    <button class="btn ghost wide" id="pBack">⬇ Backs PDF</button>
+    <button class="btn ghost wide" id="pCal">Calibration page</button>
+    <details class="tips"><summary>How to calibrate</summary>
+      <ol>
+        <li>Put 2 of the plain white NFC cards in the tray (not the inkjet ones; ink wipes off the plain ones).</li>
+        <li>Print the <b>Calibration page</b> with the settings below.</li>
+        <li>Each card edge has a ruler. Read the number where the real card edge crosses it. Add the left/right numbers (averaged) to that slot's <b>X</b> and the top/bottom numbers to its <b>Y</b>.</li>
+        <li>Wipe the cards and repeat until every edge reads 0. Settings are saved in this browser.</li>
+      </ol>
+    </details>
+    <details class="tips"><summary>How to print on the Canon TS702a</summary>
+      <ol>
+        <li>Open the PDF → Print → in Chrome/Edge click <b>Print using system dialog</b> (the browser's own panel can't reach the tray).</li>
+        <li>Printer: Canon TS702a. Scale <b>100%</b>. Paper size <b>120 × 120 mm</b> (or "Multi Purpose Tray"). Media type <b>Printable Disc</b>. Paper source <b>Multi-purpose tray</b>.</li>
+        <li>Load 2 cards printable side up, even if printing one. Insert the tray only when the printer asks.</li>
+        <li>Two-sided: print fronts, let them dry, flip each card like a book page in the same slot, then print backs. If backs come out upside down, switch <b>Backs</b> above.</li>
+        <li>Inkjet PVC stays soft for a few hours; hold cards by the edges. Program the NFC chip after printing.</li>
+      </ol>
+    </details>
+  </aside>
+
+  <section class="work">
+    <div class="bar">
+      <label class="btn" style="margin:0">＋ Add card fronts<input type="file" id="pFiles" accept="image/*" multiple hidden></label>
+      <span class="grow"></span>
+      <button class="btn ghost" id="pClear">Clear all</button>
+    </div>
+    <div class="drop" id="pDrop"><b>Drop card designs here: one card per image</b><span>Full-bleed art at 3.375 × 2.125" (or portrait). Make it in Canva and export as PNG, or drop a photo.</span></div>
+    <div class="drop small" id="pBackAll" data-backdrop="all" style="margin-top:.6rem"></div>
+    <div class="grid" id="pGrid"></div>
+  </section>
+
+  <aside class="preview">
+    <div class="phead"><b>Tray preview</b><span class="seg" id="pSide"><button data-side="front" class="on">Fronts</button><button data-side="back">Backs</button></span><span class="grow"></span><button class="ic" id="pPrev">‹</button><span id="pPage">1 / 1</span><button class="ic" id="pNext">›</button></div>
+    <canvas id="pSheet"></canvas>
+    <p class="hint">Gray = tray. Bleed past the card edges lands on the tray; wipe it now and then.</p>
+  </aside>
+</main>
+
+<!-- ============================ EDITOR ============================ -->
+<div class="modal" id="ed" hidden>
+  <div class="edbox">
+    <div class="edhead"><b id="edTitle"></b><span class="dpi" id="edDpi"></span><span class="grow"></span><button class="ic" id="edClose" title="Close (Esc)">✕</button></div>
+    <canvas id="edCv"></canvas>
+    <div class="edbar">
+      <label class="zoom">Zoom <input type="range" id="edZoom" min="1" max="5" step="0.01"></label>
+      <button class="btn ghost sm" id="edRot" title="R">⟳ Rotate photo</button>
+      <button class="btn ghost sm" id="edOrient"></button>
+      <button class="btn ghost sm" id="edReset">Reset</button>
+      <span class="grow"></span>
+      <span class="copies" id="edCopiesWrap">Copies <button class="ic" id="edMinus">−</button><b id="edCopies">1</b><button class="ic" id="edPlus">＋</button></span>
+      <button class="btn ghost sm" id="edPrevI">‹ Prev</button><button class="btn ghost sm" id="edNextI">Next ›</button>
+      <button class="btn sm" id="edDone">Done</button>
+    </div>
+    <p class="hint">Drag to move · scroll or slider to zoom · arrow keys nudge · outer line = where the die cuts · <span class="key face"></span> = front of the magnet (on screen only, never printed) · faded = wraps around the edge</p>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MM = 25.4;
+const num = v => +(+v).toFixed(3);
+let toastT;
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3200); };
+
+// =====================================================================
+// SETTINGS — kept per browser (localStorage), so calibration survives reloads
+// =====================================================================
+// Base dims are portrait (w ≤ h), in inches. face = what shows on the front after pressing; the rest wraps around the edge.
+// Titan Press: "2.5×3.5" is the finished magnet, so the whole 2.5×3.5 front is the face. The punch cuts a bigger piece
+// with clipped corners that wraps around the shell: 3.17×4.17 measured from a test-sheet punch (Nov 2026). Nothing prints
+// past the cut: the outside of each piece is the die line.
+const PROFILES = {
+  'titan-2.5x3.5': { name: 'Titan Press 2.5×3.5 rectangle (punch)', w: 3.17, h: 4.17, faceW: 2.5, faceH: 3.5, faceR: 0.06, over: 0, guide: 'outline', bundle: '2.5x3.5' },
+  'trim-2.5x3.5': { name: '2.5×3.5 flat, trimmer cut', w: 2.5, h: 3.5, faceW: 2.5, faceH: 3.5, faceR: 0, over: 0.125, guide: 'marks', bundle: '2.5x3.5' },
+  'trim-2x3': { name: '2×3 flat, trimmer cut', w: 2, h: 3, faceW: 2, faceH: 3, faceR: 0, over: 0.125, guide: 'marks', bundle: '2x3' },
+  'trim-2x2': { name: '2×2 flat, trimmer cut', w: 2, h: 2, faceW: 2, faceH: 2, faceR: 0, over: 0.125, guide: 'marks', bundle: '2x2' },
+  'trim-2.5x2.5': { name: '2.5×2.5 flat, trimmer cut', w: 2.5, h: 2.5, faceW: 2.5, faceH: 2.5, faceR: 0, over: 0.125, guide: 'marks', bundle: '2.5x2.5' },
+  'trim-3x3': { name: '3×3 flat, trimmer cut', w: 3, h: 3, faceW: 3, faceH: 3, faceR: 0, over: 0.125, guide: 'marks', bundle: '3x3' }
+};
+const PAPERS = { letter: { name: 'Letter 8.5×11', w: 8.5, h: 11 }, a4: { name: 'A4', w: 8.27, h: 11.69 }, '5x7': { name: '5×7 photo', w: 5, h: 7 }, '4x6': { name: '4×6 photo', w: 4, h: 6 } };
+const CARD = { w: 53.98, h: 85.6, r: 3.18 };   // CR80, mm, portrait
+const DEFAULTS = {
+  mag: { profile: 'titan-2.5x3.5', paper: 'letter', ppi: 300, margin: 0.25, gap: 0.25, guide: 'outline', labels: true, tight: true, geo: {},
+    // guillotine: each piece is cut out of the sheet as a w×h rectangle (portrait, inches) with the die line centred in it
+    trim: { on: true, w: 3.42, h: 4.42 },
+    // the wrap: 'info' = photo runs `bleed` past the front edge (over the side and the bend onto the back), the rest stays
+    // white with our text on the back rim (dist 0 = just past the photo); 'photo' = photo wraps all the way.
+    // Measured on pressed Titan magnets (Nov 2026): the side + bend take ~0.1" past the face, the visible back rim runs to
+    // ~0.22", then the back plate covers it. 0.125 bleed + auto text (~0.175") puts the text mid-rim.
+    edge: { mode: 'info', top: "{{STORE_NAME}}", bottom: '{{STORE_DOMAIN}}', sides: '', size: 6, color: '#0f3b52', dist: 0, bleed: 0.125, flip: true } },
+  pvc: { ppi: 300, bleed: 1, safe: 3, pageW: 120, pageH: 120, slots: [{ x: 17.2, y: 4, on: true }, { x: 17.2, y: 62, on: true }], backRot: 0 }
+};
+const STORE = 'magis.studio.v1';
+const CFG = (() => {
+  try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && s.mag && s.pvc) return { mag: { ...DEFAULTS.mag, ...s.mag, edge: { ...DEFAULTS.mag.edge, ...(s.mag.edge || {}) }, trim: { ...DEFAULTS.mag.trim, ...(s.mag.trim || {}) } }, pvc: { ...DEFAULTS.pvc, ...s.pvc }, geoVersion: s.geoVersion, edgeVersion: s.edgeVersion }; } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULTS));
+})();
+if (!PROFILES[CFG.mag.profile]) CFG.mag.profile = DEFAULTS.mag.profile;
+// The Titan defaults changed (v2: 2.5×3.5 is the face, not the cut; v3: measured 3.17×4.17 cut). Drop Titan numbers saved
+// against an older model once, so the new defaults apply; later edits stick.
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(CFG)); } catch (e) {} };
+if ((CFG.geoVersion || 1) < 3) { delete CFG.mag.geo['titan-2.5x3.5']; CFG.geoVersion = 3; save(); }
+// Edge layout history: v1 text at 0.23" hid under the back plate; v2 (0.03" photo, text on the side) showed white on the
+// front and put the text on the side. v3: photo wraps the bend (0.125"), text on the visible back rim, flipped to read there.
+if ((CFG.edgeVersion || 1) < 3) { Object.assign(CFG.mag.edge, { bleed: DEFAULTS.mag.edge.bleed, dist: 0, flip: DEFAULTS.mag.edge.flip }); CFG.edgeVersion = 3; save(); }
+
+function magBase() {
+  const d = PROFILES[CFG.mag.profile], b = { ...d, ...(CFG.mag.geo[CFG.mag.profile] || {}) };
+  if (!(b.w >= 0.5 && b.h >= 0.5)) { b.w = d.w; b.h = d.h; }
+  if (b.w > b.h) [b.w, b.h, b.faceW, b.faceH] = [b.h, b.w, b.faceH, b.faceW];
+  return b;
+}
+const cardBase = () => ({ w: CARD.w / MM, h: CARD.h / MM, faceW: CARD.w / MM, faceH: CARD.h / MM, faceR: CARD.r / MM, over: Math.max(0, CFG.pvc.bleed) / MM, safe: Math.max(0, CFG.pvc.safe) / MM });
+
+// One piece's geometry in inches, in its own orientation. art = cut + overprint on every side = exactly what gets printed.
+function shape(b, orient) {
+  const land = orient === 'landscape' && b.w !== b.h, sw = (a, c) => land ? [c, a] : [a, c];
+  const [cutW, cutH] = sw(b.w, b.h), [faceW, faceH] = sw(Math.min(b.faceW || b.w, b.w), Math.min(b.faceH || b.h, b.h)), over = Math.max(0, b.over || 0);
+  return { cutW, cutH, faceW, faceH, faceR: Math.min(b.faceR || 0, faceW / 2, faceH / 2), over, safe: b.safe || 0, artW: cutW + 2 * over, artH: cutH + 2 * over, square: b.w === b.h };
+}
+
+// =====================================================================
+// IMAGES — decode once into a small preview; the full file is re-read only when the PDF is built (keeps memory flat)
+// =====================================================================
+let seq = 0;
+const newImg = (blob, name, extra = {}) => ({ id: ++seq, blob, name, ow: 0, oh: 0, prev: null, rot: 0, zoom: 1, ox: 0, oy: 0, orient: 'portrait', copies: 1, label: '', status: 'loading', ...extra });
+const PREV = 1400;
+const isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|svg)$/i.test(f.name);
+
+async function decode(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+  catch (e) {
+    // SVG (mock-order placeholders) and anything else createImageBitmap won't take straight from a Blob
+    const url = URL.createObjectURL(blob);
+    try { const im = new Image(); im.src = url; await im.decode(); return await createImageBitmap(im); }
+    finally { URL.revokeObjectURL(url); }
+  }
+}
+async function shrink(bmp, w, h) {
+  try { return await createImageBitmap(bmp, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch (e) { return null; }
+}
+let chain = Promise.resolve();
+function ingest(img, done) {
+  chain = chain.then(async () => {
+    try {
+      const full = await decode(img.blob);
+      img.ow = full.width; img.oh = full.height;
+      const k = Math.min(1, PREV / Math.max(img.ow, img.oh));
+      const small = k < 1 ? await shrink(full, Math.round(img.ow * k), Math.round(img.oh * k)) : null;
+      img.prev = small || full;
+      if (small) full.close();
+      if (!img.orientSet) img.orient = img.ow > img.oh ? 'landscape' : 'portrait';
+      img.status = 'ok';
+    } catch (e) {
+      img.status = 'error';
+      img.err = /heic|heif/i.test(img.name) ? 'iPhone HEIC can’t be read here. Export it as JPEG, or use Safari.' : 'Can’t read this file. Save it as JPEG or PNG.';
+    }
+    done && done(img);
+  });
+}
+const drop = img => { if (img && img.prev && img.prev.close) img.prev.close(); };
+
+// Crop model: zoom is relative to "cover the art box" (1 = just covers it) and may go down to just covering the face;
+// ox/oy ∈ [-1, 1] = where the photo sits within its slack over the face. Whatever the photo leaves uncovered past the front
+// gets its edge pixels stretched (white-edge) or mirrored (photo-wrap); see paint().
+function fit(img, g) {
+  const [sw, sh] = img.rot % 180 ? [img.oh, img.ow] : [img.ow, img.oh];
+  const s = Math.max(g.artW / sw, g.artH / sh) * img.zoom;   // inches per source pixel
+  return { s, sw, sh, slackX: Math.max(0, sw * s - g.faceW), slackY: Math.max(0, sh * s - g.faceH) };
+}
+const zoomMin = (img, g) => { const [sw, sh] = img.rot % 180 ? [img.oh, img.ow] : [img.ow, img.oh]; return Math.max(g.faceW / sw, g.faceH / sh) / Math.max(g.artW / sw, g.artH / sh); };
+const dpiOf = (img, g) => img.ow ? Math.round(1 / fit(img, g).s) : 0;
+const dpiBadge = d => `<span class="dpi ${d >= 280 ? 'ok' : d >= 200 ? 'warn' : 'bad'}" title="${d >= 280 ? 'Sharp' : d >= 200 ? 'OK, a little soft up close' : 'Low resolution, will look blurry'}">${d} dpi</span>`;
+
+// Draw the photo into the art box. ctx units = px with origin at the art's top-left; ppi = px per inch. ghost = also show what gets cut away, faded.
+// clip = { x, y, w, h, r } to keep the photo inside (white-edge magnets); omitted = the whole art box.
+function paint(ctx, img, bmp, g, ppi, ghost, clip) {
+  const f = fit(img, g), k = f.s * img.ow / bmp.width, bw = bmp.width, bh = bmp.height;
+  const cx = g.artW / 2 + img.ox * f.slackX / 2, cy = g.artH / 2 + img.oy * f.slackY / 2, hw = f.sw * f.s / 2, hh = f.sh * f.s / 2;
+  // Photo stops short of the area it must cover (e.g. a design made exactly for the face). White-edge magnets run the photo
+  // a little past the front, over the bend; stretch its outermost pixels across that band: no copies of the picture, no
+  // white on the front or sides. Photo-wrap magnets cover the whole wrap, so they mirror the photo past its edges instead.
+  const bx = clip || { x: 0, y: 0, w: g.artW, h: g.artH };
+  const short = cx - hw > bx.x + 1e-6 || cx + hw < bx.x + bx.w - 1e-6 || cy - hh > bx.y + 1e-6 || cy + hh < bx.y + bx.h - 1e-6;
+  const place = fill => {
+    ctx.translate(cx, cy); ctx.rotate(img.rot * Math.PI / 180); ctx.scale(k, k);
+    if (fill && clip) {
+      const L = Math.max(bw, bh), x0 = -bw / 2, y0 = -bh / 2;
+      ctx.save(); ctx.imageSmoothingEnabled = false;
+      [[0, 0, 1, bh, x0 - L, y0, L + 1, bh], [bw - 1, 0, 1, bh, -x0 - 1, y0, L + 1, bh],            // left, right
+       [0, 0, bw, 1, x0, y0 - L, bw, L + 1], [0, bh - 1, bw, 1, x0, -y0 - 1, bw, L + 1],            // top, bottom
+       [0, 0, 1, 1, x0 - L, y0 - L, L + 1, L + 1], [bw - 1, 0, 1, 1, -x0 - 1, y0 - L, L + 1, L + 1],     // corners, 1px into the
+       [0, bh - 1, 1, 1, x0 - L, -y0 - 1, L + 1, L + 1], [bw - 1, bh - 1, 1, 1, -x0 - 1, -y0 - 1, L + 1, L + 1]   // strips: no hairline seams
+      ].forEach(a => ctx.drawImage(bmp, ...a));
+      ctx.restore();
+    }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      if ((i || j) && !(fill && !clip)) continue;
+      ctx.save(); ctx.translate(i * (bw - 1), j * (bh - 1)); ctx.scale(i ? -1 : 1, j ? -1 : 1); ctx.drawImage(bmp, -bw / 2, -bh / 2); ctx.restore();   // 1px overlap hides the seam
+    }
+  };
+  ctx.save(); ctx.scale(ppi, ppi); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (ghost) { ctx.save(); ctx.globalAlpha = 0.28; place(false); ctx.restore(); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.artW, g.artH); }
+  ctx.beginPath(); if (clip) rrPath(ctx, clip.x, clip.y, clip.w, clip.h, clip.r); else ctx.rect(0, 0, g.artW, g.artH); ctx.clip(); place(short);
+  ctx.restore();
+}
+const rrPath = (ctx, x, y, w, h, r) => { if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+// Screen-only guides: fade what won't be on the front, dashed cut line, pink face outline (+ dotted safe area for cards).
+function overlay(ctx, g, ppi, strong) {
+  const fx = (g.artW - g.faceW) / 2, fy = (g.artH - g.faceH) / 2;
+  ctx.save(); ctx.scale(ppi, ppi);
+  ctx.beginPath(); ctx.rect(0, 0, g.artW, g.artH); rrPath(ctx, fx, fy, g.faceW, g.faceH, g.faceR);
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fill('evenodd');
+  ctx.lineWidth = (strong ? 1.5 : 1) / ppi;
+  punchLineCtx(ctx, g.over, g.over, g.cutW, g.cutH, (strong ? 3 : 2) / ppi, (strong ? 1.4 : 1) / ppi);
+  ctx.setLineDash([]); ctx.strokeStyle = '#ee86b4'; ctx.lineWidth = (strong ? 2.5 : 1.5) / ppi;
+  ctx.beginPath(); rrPath(ctx, fx, fy, g.faceW, g.faceH, g.faceR); ctx.stroke();
+  if (strong && g.safe) { ctx.setLineDash([1.5 / ppi, 3 / ppi]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.5 / ppi; ctx.strokeRect(fx + g.safe, fy + g.safe, g.faceW - 2 * g.safe, g.faceH - 2 * g.safe); }
+  ctx.restore();
+}
+function sizeCanvas(cv, cssW, cssH) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = Math.round(cssW) + 'px'; cv.style.height = Math.round(cssH) + 'px';
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx;
+}
+function thumb(cv, img, g, cssH, clip, texts) {
+  const ppi = cssH / g.artH, ctx = sizeCanvas(cv, g.artW * ppi, cssH);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, g.artW * ppi, cssH);
+  if (img && img.status === 'ok') paint(ctx, img, img.prev, g, ppi, false, clip);
+  overlay(ctx, g, ppi);
+  if (texts) edgeCtx(ctx, texts, ppi);
+}
+
+// ---------- the wrap: where the photo stops, and our info on the white part ----------
+function photoBox(g) {
+  const E = CFG.mag.edge, wrap = Math.min((g.cutW - g.faceW) / 2, (g.cutH - g.faceH) / 2);
+  if (E.mode !== 'info' || wrap <= E.bleed + 0.03) return null;
+  const b = Math.max(0, E.bleed);
+  return { x: (g.artW - g.faceW) / 2 - b, y: (g.artH - g.faceH) / 2 - b, w: g.faceW + 2 * b, h: g.faceH + 2 * b, r: g.faceR + b };
+}
+// Our text on the white wrap, in the piece's own coords (inches, centre point, clockwise degrees). Auto distance puts it
+// just past the photo's edge: with the default 0.125" photo that's the white rim on the back, between the bend and the
+// back plate. The top and bottom flaps fold over onto the back, which turns them upside down, so `flip` prints them
+// upside down to read right side up when you turn the magnet over.
+function edgeItems(g, label) {
+  const E = CFG.mag.edge;
+  if (!photoBox(g)) return [];
+  const fx = (g.artW - g.faceW) / 2, fy = (g.artH - g.faceH) / 2;
+  const dX = E.dist > 0 ? E.dist : Math.max(0, E.bleed) + 0.02 + 0.36 * (+E.size || 6) / 72, dY = dX;
+  const out = [], flip = E.flip ? 180 : 0;
+  const add = (raw, cx, cy, angle, room) => {
+    const text = String(raw || '').replace(/\{order\}/gi, label || '').replace(/^[\s·•|,-]+|[\s·•|,-]+$/g, '');   // no dangling "·" when there's no order number
+    if (!text) return;
+    const em = [...pdfStr(text).replace(/\\(.)/g, '$1')].reduce((n, c) => n + charW(c), 0) / 1000;
+    out.push({ text, cx, cy, angle, size: Math.min(+E.size || 6, room * 72 / Math.max(em, 0.1)) });
+  };
+  add(E.top, g.artW / 2, fy - dY, flip, g.faceW * 0.94);
+  add(E.bottom, g.artW / 2, fy + g.faceH + dY, flip, g.faceW * 0.94);
+  add(E.sides, fx - dX, g.artH / 2, 270, g.faceH * 0.94);
+  add(E.sides, fx + g.faceW + dX, g.artH / 2, 90, g.faceH * 0.94);
+  return out;
+}
+// Same items turned a quarter turn clockwise into a cell (the piece sits sideways on the sheet).
+const turnItems = (items, g) => items.map(t => ({ ...t, cx: g.artH - t.cy, cy: t.cx, angle: t.angle + 90 }));
+function edgeCtx(ctx, items, ppi) {
+  ctx.save(); ctx.fillStyle = CFG.mag.edge.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const t of items) { ctx.save(); ctx.translate(t.cx * ppi, t.cy * ppi); ctx.rotate(t.angle * Math.PI / 180); ctx.font = `${t.size / 72 * ppi}px Helvetica, Arial, sans-serif`; ctx.fillText(t.text, 0, 0); ctx.restore(); }
+  ctx.restore();
+}
+const hexRgb = h => [1, 3, 5].map(i => (parseInt(String(h).slice(i, i + 2), 16) || 0) / 255);
+
+// Final pixels for one piece at print resolution, rotated by quarter turns. Pre-shrinks the source once with
+// high-quality resampling, so the canvas draws close to 1:1 instead of squashing a 12 MP photo in one step.
+async function renderPiece(img, g, ppi, turns, clip) {
+  const full = await decode(img.blob), f = fit(img, g);
+  let bmp = full;
+  const tw = Math.round(img.ow * f.s * ppi);
+  if (tw < full.width * 0.95) { const s = await shrink(full, tw, Math.max(1, Math.round(full.height * tw / full.width))); if (s) { full.close(); bmp = s; } }
+  const W = Math.round(g.artW * ppi), H = Math.round(g.artH * ppi), odd = turns % 2;
+  const c = document.createElement('canvas'); c.width = odd ? H : W; c.height = odd ? W : H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.translate(...[[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]][turns]); ctx.rotate(turns * Math.PI / 2);
+  paint(ctx, img, bmp, g, ppi, false, clip);
+  bmp.close();
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.93));
+  const out = { bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+  c.width = c.height = 0;
+  return out;
+}
+
+// =====================================================================
+// PDF — tiny writer: JPEG photos (DCTDecode), vector guides, Helvetica labels. Pages are exact physical size,
+// and PrintScaling /None asks the viewer to default to "Actual size".
+// =====================================================================
+const ENC = new TextEncoder();
+const pt = v => (v * 72).toFixed(3).replace(/\.?0+$/, '') || '0';
+const pdfStr = s => String(s).replace(/×/g, 'x').replace(/[·•–—]/g, '-').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, m => '\\' + m);
+const charW = c => /[il.,:;'|!]/.test(c) ? 250 : c === ' ' ? 278 : /[ftrjI()\/-]/.test(c) ? 333 : /[mwMW]/.test(c) ? 833 : /[A-Z]/.test(c) ? 667 : 556;
+class Pdf {
+  constructor() { this.parts = []; this.len = 0; this.off = []; this.id = 3; this.kids = []; this.put('%PDF-1.4\n%âãÏÓ\n'); }
+  put(x) { const b = typeof x === 'string' ? ENC.encode(x) : x; this.parts.push(b); this.len += b.length; }
+  obj(body, stream, id = ++this.id) {
+    this.off[id] = this.len;
+    if (stream) { this.put(`${id} 0 obj\n<< ${body} /Length ${stream.length} >>\nstream\n`); this.put(stream); this.put('\nendstream\nendobj\n'); }
+    else this.put(`${id} 0 obj\n${body}\nendobj\n`);
+    return id;
+  }
+  image(bytes, w, h) { return this.obj(`/Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, bytes); }
+  page(wIn, hIn, ops) {
+    const c = this.obj('', ENC.encode(ops.toString()));
+    const xo = [...ops.images].map(i => `/Im${i} ${i} 0 R`).join(' ');
+    this.kids.push(this.obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(wIn)} ${pt(hIn)}] /Resources << /Font << /F1 3 0 R >>${xo ? ` /XObject << ${xo} >>` : ''} >> /Contents ${c} 0 R >>`));
+  }
+  blob() {
+    this.obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', null, 3);
+    this.obj(`<< /Type /Pages /Kids [${this.kids.map(k => k + ' 0 R').join(' ')}] /Count ${this.kids.length} >>`, null, 2);
+    this.obj('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>', null, 1);
+    const n = this.id + 1, x = this.len;
+    let s = `xref\n0 ${n}\n0000000000 65535 f \n`;
+    for (let i = 1; i < n; i++) s += String(this.off[i]).padStart(10, '0') + ' 00000 n \n';
+    this.put(s + `trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+    return new Blob(this.parts, { type: 'application/pdf' });
+  }
+}
+// Drawing ops in inches from the page's top-left (PDF itself is points from the bottom-left).
+class Ops {
+  constructor(pageH) { this.H = pageH; this.s = []; this.images = new Set(); }
+  P(x, y) { return `${pt(x)} ${pt(this.H - y)}`; }
+  image(id, x, y, w, h) { this.images.add(id); this.s.push(`q ${pt(w)} 0 0 ${pt(h)} ${this.P(x, y + h)} cm /Im${id} Do Q`); }
+  pen(rgb, width, dash) { this.s.push(`${rgb.join(' ')} RG ${pt(width)} w ${dash ? `[${dash.map(pt).join(' ')}] 0 d` : '[] 0 d'}`); }
+  ink(rgb) { this.s.push(`${rgb.join(' ')} rg`); }
+  rect(x, y, w, h, op = 'S') { this.s.push(`${this.P(x, y + h)} ${pt(w)} ${pt(h)} re ${op}`); }
+  line(x1, y1, x2, y2) { this.s.push(`${this.P(x1, y1)} m ${this.P(x2, y2)} l S`); }
+  rrect(x, y, w, h, r, op = 'S') {
+    if (!r) return this.rect(x, y, w, h, op);
+    const k = 0.5523 * r, P = (a, b) => this.P(a, b);
+    this.s.push(`${P(x + r, y)} m ${P(x + w - r, y)} l ${P(x + w - r + k, y)} ${P(x + w, y + r - k)} ${P(x + w, y + r)} c ${P(x + w, y + h - r)} l ${P(x + w, y + h - r + k)} ${P(x + w - r + k, y + h)} ${P(x + w - r, y + h)} c ${P(x + r, y + h)} l ${P(x + r - k, y + h)} ${P(x, y + h - r + k)} ${P(x, y + h - r)} c ${P(x, y + r)} l ${P(x, y + r - k)} ${P(x + r - k, y)} ${P(x + r, y)} c h ${op}`);
+  }
+  // y = baseline. align: left | center | right
+  text(x, y, size, str, align = 'left') {
+    const t = pdfStr(str), w = [...t.replace(/\\(.)/g, '$1')].reduce((n, c) => n + charW(c), 0) / 1000 * size / 72;
+    this.s.push(`BT /F1 ${size} Tf ${this.P(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x, y)} Td (${t}) Tj ET`);
+  }
+  // centred on (cx, cy), turned clockwise by `angle` degrees
+  textRot(cx, cy, size, str, angle) {
+    const t = pdfStr(str), w = [...t.replace(/\\(.)/g, '$1')].reduce((n, c) => n + charW(c), 0) / 1000 * size;
+    const a = -angle * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), vx = -w / 2, vy = -0.35 * size;
+    const ox = cx * 72 + c * vx - sn * vy, oy = (this.H - cy) * 72 + sn * vx + c * vy, f = v => v.toFixed(4);
+    this.s.push(`BT /F1 ${f(size)} Tf ${f(c)} ${f(sn)} ${f(-sn)} ${f(c)} ${f(ox)} ${f(oy)} Tm (${t}) Tj ET`);
+  }
+  toString() { return this.s.join('\n'); }
+}
+// The punch line: black on a white edge, so it shows on dark and light photos alike.
+function punchLine(o, x, y, w, h) { o.pen([1, 1, 1], 1.8 / 72); o.rect(x, y, w, h); o.pen([0, 0, 0], 0.8 / 72); o.rect(x, y, w, h); }
+function punchLineCtx(ctx, x, y, w, h, outer, inner) { ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = outer; ctx.strokeRect(x, y, w, h); ctx.strokeStyle = '#000'; ctx.lineWidth = inner; ctx.strokeRect(x, y, w, h); ctx.restore(); }
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})/, '$1-');
+const RGB = { navy: [0.059, 0.231, 0.322], gray: [0.55, 0.55, 0.55], light: [0.75, 0.75, 0.75], pink: [0.933, 0.525, 0.706] };
+
+// =====================================================================
+// SHEET LAYOUT — columns of cells, filled top to bottom. A column holds upright or sideways pieces (a photo that doesn't match
+// its cell is just turned 90°; it's the same physical piece). For the punch every mix of columns is tried, e.g. Titan on Letter:
+// 3 sideways down the left + 2 upright down the right = 5 a sheet. Trimmer sheets keep one kind so every cut runs straight across.
+// tight = if it fits more, let columns touch (they share a cut line) and run to within SQUEEZE of the paper's side edges:
+// Titan on Letter goes to 6 (two columns of 3 sideways, 8.34" across 8.5" paper).
+// =====================================================================
+const SQUEEZE = 0.04;   // paper left outside the outermost die line, each side
+function grid(page, margin, gap, cw, ch, square, mixed, tight) {
+  const H = page.h - 2 * margin;
+  const kinds = (square ? [[cw, ch, false]] : [[cw, ch, false], [ch, cw, true]]).map(([w, h, turned]) => ({ w, h, turned, n: Math.max(0, Math.floor((H + gap + 1e-9) / (h + gap))) }));
+  const pack = (W, colGap) => {
+    let best = { cols: [], count: 0, width: 0, colGap };
+    const fits = cols => {
+      const width = cols.reduce((t, k) => t + k.w, 0) + colGap * (cols.length - 1), count = cols.reduce((t, k) => t + k.n, 0);
+      if (width > W + 1e-9) return false;
+      if (count > best.count || (count === best.count && width < best.width)) best = { cols: [...cols], count, width, colGap };
+      return true;
+    };
+    const grow = (cols, pick) => { for (const k of pick) { cols.push(k); if (fits(cols)) grow(cols, mixed ? kinds : [k]); cols.pop(); } };
+    grow([], kinds);
+    return best;
+  };
+  let best = pack(page.w - 2 * margin, gap), squeezed = false;
+  if (tight) { const b = pack(page.w - 2 * SQUEEZE, 0); if (b.count > best.count) { best = b; squeezed = true; } }
+  best.cols.sort((a, b) => b.n - a.n);   // the longest column first: fill goes down the left side, then the next column
+  const L = { cells: [], per: best.count, squeezed };
+  let x = (page.w - best.width) / 2;
+  for (const k of best.cols) {
+    const y0 = (page.h - (k.n * k.h + (k.n - 1) * gap)) / 2;
+    for (let r = 0; r < k.n; r++) L.cells.push({ x, y: y0 + r * (k.h + gap), w: k.w, h: k.h, turned: k.turned });
+    x += k.w + best.colGap;
+  }
+  return L;
+}
+// Guillotine layout: cells are the cut-out rectangles, touching (one cut separates two), each with its piece centred in it.
+// The cells handed on are the pieces, as everywhere else; each keeps its rectangle as .trim.
+function trimSize(g) {
+  const t = CFG.mag.trim;
+  if (CFG.mag.guide !== 'outline' || !t.on) return null;
+  const [w, h] = [+t.w, +t.h].sort((a, b) => a - b);
+  return w >= g.artW - 1e-6 && h >= g.artH - 1e-6 ? { w, h } : null;
+}
+function inset(L, g) {
+  L.cells = L.cells.map(c => { const w = c.turned ? g.artH : g.artW, h = c.turned ? g.artW : g.artH; return { x: c.x + (c.w - w) / 2, y: c.y + (c.h - h) / 2, w, h, turned: c.turned, trim: c }; });
+  return L;
+}
+const turnFor = (g, orient, cell) => !g.square && ((orient === 'landscape') !== cell.turned);
+// Within one sheet, sideways cells take landscape photos first (and upright cells portrait ones), so as few as possible print turned.
+function seat(chunk, cells, square) {
+  if (square) return chunk;
+  const land = chunk.filter(pc => pc.it.orient === 'landscape'), port = chunk.filter(pc => pc.it.orient !== 'landscape');
+  return chunk.map((_, i) => (cells[i].turned ? land : port).shift() || (land.length ? land : port).shift());
+}
+
+// =====================================================================
+// MAGNETS
+// =====================================================================
+const mag = { items: [] };
+let mPageIdx = 0;
+function magPlan() {
+  const base = magBase(), page = PAPERS[CFG.mag.paper] || PAPERS.letter, g0 = shape(base, 'portrait');
+  const pieces = [];
+  for (const it of mag.items) if (it.status === 'ok') for (let k = 1; k <= it.copies; k++) pieces.push({ it, k });
+  // Squeezed sheets lose the outermost cut lines to the printer's edge, so only use one when it actually saves a sheet.
+  const punch = CFG.mag.guide === 'outline', args = [page, Math.max(0, CFG.mag.margin), Math.max(0, CFG.mag.gap), g0.artW, g0.artH, g0.square, punch];
+  const trim = trimSize(g0);
+  let L = trim ? inset(grid(page, 0, 0, trim.w, trim.h, g0.square, true), g0) : grid(...args, false);
+  if (!trim && punch && CFG.mag.tight && pieces.length) { const T = grid(...args, true); if (T.squeezed && Math.ceil(pieces.length / T.per) < Math.ceil(pieces.length / Math.max(1, L.per))) L = T; }
+  const pages = [];
+  if (L.per) for (let i = 0; i < pieces.length; i += L.per) pages.push(seat(pieces.slice(i, i + L.per), L.cells, g0.square));
+  return { base, page, L, pieces, pages, trim };
+}
+// Cut guides in inches: outline on each used cut box (punch), or crop marks in the margins at every cut line (trimmer).
+function magGuides(P, used) {
+  const o = P.base.over, out = { rects: [], lines: [], cuts: [] };
+  if (!used.length) return out;
+  // punch: one line exactly where the punch cuts. It's the only mark, and it ends up hidden on the back of the magnet.
+  if (CFG.mag.guide === 'outline') for (const c of used) out.rects.push([c.x + o, c.y + o, c.w - 2 * o, c.h - 2 * o]);
+  // guillotine: the long lines between columns run the full sheet; then each strip is cut across at every piece's top and bottom.
+  // None on the paper's own edge.
+  const seen = new Set(), cut = (...l) => { const k = l.map(num).join(); if (!seen.has(k)) { seen.add(k); out.cuts.push(l); } };
+  for (const { trim: t } of used) {
+    if (!t) continue;
+    for (const x of [t.x, t.x + t.w]) if (x > 1e-3 && x < P.page.w - 1e-3) cut(x, 0, x, P.page.h);
+    for (const y of [t.y, t.y + t.h]) if (y > 1e-3 && y < P.page.h - 1e-3) cut(t.x, y, t.x + t.w, y);
+  }
+  if (CFG.mag.guide === 'marks') {
+    const xs = new Set(), ys = new Set();
+    for (const c of used) { xs.add(num(c.x + o)); xs.add(num(c.x + c.w - o)); ys.add(num(c.y + o)); ys.add(num(c.y + c.h - o)); }
+    const top = Math.min(...used.map(c => c.y)), bot = Math.max(...used.map(c => c.y + c.h)), left = Math.min(...used.map(c => c.x)), right = Math.max(...used.map(c => c.x + c.w));
+    const len = s => Math.min(0.25, s - 0.12);
+    for (const x of xs) { if (len(top) > 0.03) out.lines.push([x, top - 0.06 - len(top), x, top - 0.06]); if (len(P.page.h - bot) > 0.03) out.lines.push([x, bot + 0.06, x, bot + 0.06 + len(P.page.h - bot)]); }
+    for (const y of ys) { if (len(left) > 0.03) out.lines.push([left - 0.06 - len(left), y, left - 0.06, y]); if (len(P.page.w - right) > 0.03) out.lines.push([right + 0.06, y, right + 0.06 + len(P.page.w - right), y]); }
+  }
+  return out;
+}
+const pieceLabel = pc => `${(pc.it.label || pc.it.name).slice(0, 26)}${pc.it.copies > 1 ? ` ${pc.k}/${pc.it.copies}` : ''}`;
+
+function drawMagSheet(P) {
+  const cv = $('#mSheet'), cssW = Math.min(Math.max(200, cv.parentElement.clientWidth - 34), 380), sc = cssW / P.page.w;
+  const ctx = sizeCanvas(cv, cssW, P.page.h * sc);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cssW, P.page.h * sc);
+  const m = CFG.mag.margin;
+  if (!P.trim) { ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(15,59,82,.14)'; ctx.strokeRect(m * sc, m * sc, (P.page.w - 2 * m) * sc, (P.page.h - 2 * m) * sc); ctx.setLineDash([]); }
+  mPageIdx = Math.max(0, Math.min(mPageIdx, P.pages.length - 1));
+  const pg = P.pages[mPageIdx] || [];
+  P.L.cells.forEach((cell, i) => {
+    const pc = pg[i];
+    if (!pc) { ctx.fillStyle = '#f3efe8'; ctx.fillRect(cell.x * sc, cell.y * sc, cell.w * sc, cell.h * sc); return; }
+    const g = shape(P.base, pc.it.orient);
+    ctx.save(); ctx.translate(cell.x * sc, cell.y * sc);
+    if (turnFor(g, pc.it.orient, cell)) { ctx.translate(cell.w * sc, 0); ctx.rotate(Math.PI / 2); }
+    paint(ctx, pc.it, pc.it.prev, g, sc, false, photoBox(g)); edgeCtx(ctx, edgeItems(g, pc.it.label), sc); ctx.restore();
+  });
+  const gd = magGuides(P, P.L.cells.slice(0, pg.length));
+  for (const [x, y, w, h] of gd.rects) punchLineCtx(ctx, x * sc, y * sc, w * sc, h * sc, 2.2, 1);
+  ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.6;
+  for (const [x1, y1, x2, y2] of gd.lines) { ctx.beginPath(); ctx.moveTo(x1 * sc, y1 * sc); ctx.lineTo(x2 * sc, y2 * sc); ctx.stroke(); }
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 0.7;
+  for (const [x1, y1, x2, y2] of gd.cuts) { ctx.beginPath(); ctx.moveTo(x1 * sc, y1 * sc); ctx.lineTo(x2 * sc, y2 * sc); ctx.stroke(); }
+  $('#mPage').textContent = `${P.pages.length ? mPageIdx + 1 : 0} / ${P.pages.length}`;
+  $('#mPrev').disabled = mPageIdx <= 0; $('#mNext').disabled = mPageIdx >= P.pages.length - 1;
+}
+function magStat(P) {
+  const loading = mag.items.filter(i => i.status === 'loading').length, bad = mag.items.filter(i => i.status === 'ok' && dpiOf(i, shape(P.base, i.orient)) < 200).length;
+  const free = P.pages.length ? P.L.per * P.pages.length - P.pieces.length : 0;
+  $('#mStat').innerHTML = !P.L.per ? '<span class="bad">Pieces don’t fit on this paper. Lower the margin or gap.</span>' :
+    `<b>${P.L.per}</b> per sheet · <b>${P.pieces.length}</b> piece${P.pieces.length === 1 ? '' : 's'} · <b>${P.pages.length}</b> sheet${P.pages.length === 1 ? '' : 's'}` +
+    (P.trim ? `<br><span class="muted">Guillotine: each piece cuts out to ${num(P.trim.w)} × ${num(P.trim.h)} in.</span>` : '') +
+    (CFG.mag.trim.on && CFG.mag.guide === 'outline' && !P.trim ? `<br><span class="bad">Guillotine size is smaller than the punch cut (${num(shape(P.base, 'portrait').artW)} × ${num(shape(P.base, 'portrait').artH)}), so it's off.</span>` : '') +
+    (P.L.cells.some(c => Math.min(c.x, c.y, P.page.w - c.x - c.w, P.page.h - c.y - c.h) < 0.12) ? `<br><span class="muted">Tight fit: some outer cut lines sit within 3 mm of the paper's edge and may not print there. Line those pieces up on their other lines.</span>` : '') +
+    (free ? `<br><span class="muted">${free} empty spot${free === 1 ? '' : 's'} on the last sheet</span>` : '') +
+    (loading ? `<br><span class="muted">Loading ${loading}…</span>` : '') +
+    (bad ? `<br><span class="bad">${bad} low-resolution photo${bad === 1 ? '' : 's'} (red badge)</span>` : '');
+  $('#mPdf').disabled = !P.pieces.length || !P.L.per;
+}
+
+const tileEls = new Map();
+function magTile(it) {
+  let el = tileEls.get(it.id);
+  if (!el) { el = document.createElement('div'); el.className = 'tile'; el.dataset.id = it.id; tileEls.set(it.id, el); }
+  const g = shape(magBase(), it.orient);
+  if (it.status !== 'ok') {
+    el.innerHTML = it.status === 'loading' ? `<div class="loading">Loading…</div><div class="meta"><span class="nm">${esc(it.name)}</span></div>`
+      : `<div class="err">${esc(it.err)}</div><div class="meta"><span class="nm">${esc(it.name)}</span></div><div class="ctrls"><span class="grow"></span><button class="ic" data-act="del" title="Remove">✕</button></div>`;
+    return el;
+  }
+  el.innerHTML = `<canvas data-act="edit" title="Click to adjust"></canvas>
+    <div class="meta"><span class="nm" title="${esc(it.name)}">${esc(it.name)}</span>${dpiBadge(dpiOf(it, g))}</div>
+    <div class="ctrls">${g.square ? '' : `<button class="ic" data-act="orient" title="Switch portrait / landscape">⇄</button>`}
+      <span class="copies"><button class="ic" data-act="minus">−</button><b>${it.copies}</b><button class="ic" data-act="plus">＋</button></span>
+      <span class="grow"></span><button class="ic" data-act="del" title="Remove">✕</button></div>`;
+  thumb(el.querySelector('canvas'), it, g, 150, photoBox(g), edgeItems(g, it.label));
+  return el;
+}
+function renderMag(onlyId) {
+  later(() => {
+    if (onlyId) { const it = mag.items.find(i => i.id === onlyId); if (it) magTile(it); }
+    else {
+      const gridEl = $('#mGrid'), keep = new Set(mag.items.map(i => i.id));
+      for (const [id, el] of tileEls) if (!keep.has(id)) { el.remove(); tileEls.delete(id); }
+      mag.items.forEach(it => gridEl.append(magTile(it)));
+    }
+    const P = magPlan(); drawMagSheet(P); magStat(P);
+    $('#mDrop').style.display = mag.items.length ? 'none' : '';
+  });
+}
+let rafFns = new Set(), rafId = 0;
+function later(fn) { rafFns.add(fn); if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; const q = [...rafFns]; rafFns.clear(); q.forEach(f => f()); }); }
+
+function addMag(files, extra = {}) {
+  const imgs = files.filter(isImage);
+  if (!imgs.length) return toast('No images in that drop');
+  for (const f of imgs) { const it = newImg(f, f.name, extra); mag.items.push(it); ingest(it, () => renderMag()); }
+  renderMag();
+}
+
+async function magPdf() {
+  const P = magPlan();
+  if (!P.pieces.length || !P.L.per) return;
+  const btn = $('#mPdf'), was = btn.textContent, ppi = +CFG.mag.ppi, doc = new Pdf(), cache = new Map();
+  const uniq = new Set(P.pieces.map(pc => pc.it.id)).size;
+  btn.disabled = true;
+  try {
+    for (const [pi, pg] of P.pages.entries()) {
+      const o = new Ops(P.page.h);
+      for (const [ci, pc] of pg.entries()) {
+        const cell = P.L.cells[ci], g = shape(P.base, pc.it.orient), turn = turnFor(g, pc.it.orient, cell), key = pc.it.id + ':' + turn;
+        if (!cache.has(key)) { btn.textContent = `Rendering ${cache.size + 1} / ${uniq}…`; const r = await renderPiece(pc.it, g, ppi, turn ? 1 : 0, photoBox(g)); cache.set(key, doc.image(r.bytes, r.w, r.h)); }
+        o.image(cache.get(key), cell.x, cell.y, cell.w, cell.h);
+        const items = edgeItems(g, pc.it.label);
+        o.ink(hexRgb(CFG.mag.edge.color)); (turn ? turnItems(items, g) : items).forEach(t => o.textRot(cell.x + t.cx, cell.y + t.cy, t.size, t.text, t.angle));
+      }
+      const used = P.L.cells.slice(0, pg.length), gd = magGuides(P, used);
+      gd.rects.forEach(r => punchLine(o, ...r));
+      o.pen(RGB.gray, 0.004); gd.lines.forEach(l => o.line(...l));
+      o.pen([0, 0, 0], 0.5 / 72); gd.cuts.forEach(l => o.line(...l));
+      // labels sit just under each piece, in the gap (or the cut-out's margin), so they're punched away
+      if (CFG.mag.labels) { o.ink(RGB.gray); pg.forEach((pc, ci) => { const c = P.L.cells[ci], below = c.trim ? c.trim.y + c.trim.h - (c.y + c.h) : Math.min(CFG.mag.gap, P.page.h - (c.y + c.h)); if (below >= 0.1) o.text(c.x + c.w / 2, c.y + c.h + Math.min(below, 0.14) * 0.62, 5, pieceLabel(pc), 'center'); }); }
+      const bottom = Math.max(...used.map(c => c.trim ? c.trim.y + c.trim.h : c.y + c.h)), room = P.page.h - bottom;
+      const how = P.trim ? 'Guillotine the long lines, then across each strip; punch each piece - ' : CFG.mag.guide === 'outline' ? 'Punch on the outer line of each piece - ' : '';
+      if (room >= 0.3) { o.ink(RGB.light); o.text(P.page.w / 2, bottom + room / 2 + 0.03, 6, `${how}{{STORE_LOGO}} - sheet ${pi + 1}/${P.pages.length} - print at 100% (Actual size)`, 'center'); }
+      doc.page(P.page.w, P.page.h, o);
+    }
+    download(doc.blob(), `magis-magnets-${CFG.mag.profile}-${stamp()}.pdf`);
+    toast(`PDF ready: ${P.pages.length} sheet${P.pages.length === 1 ? '' : 's'}`);
+  } catch (e) { console.error(e); toast('Couldn’t build the PDF: ' + e.message); }
+  finally { btn.textContent = was; btn.disabled = false; }
+}
+
+// Test sheet: exactly what a production piece prints minus the photo (no fills, no colours: nothing to waste ink on): the outer
+// cut line and our edge text. Punch on the line, press it, and check where the edge text lands.
+// Plus a 1" square to prove the print wasn't scaled.
+function magTestPdf() {
+  const base = magBase(), page = PAPERS[CFG.mag.paper] || PAPERS.letter, g = shape(base, 'portrait'), doc = new Pdf(), o = new Ops(page.h);
+  const f2 = v => (+v.toFixed(3)).toString(), H = g.artH;
+  const trim = trimSize(g), L = trim ? inset(grid(page, 0.25, 0.25, trim.w, trim.h, true), g) : grid(page, Math.max(0.25, CFG.mag.margin), Math.max(0.25, CFG.mag.gap), g.artW, g.artH, true);
+  if (!L.per) return toast('Test pieces don’t fit on this paper');
+  for (const { x, y, trim: t } of L.cells.filter(c => Math.abs(c.y - L.cells[0].y) < 1e-6).slice(0, 2)) {
+    const mx = x + g.artW / 2, fy = y + (g.artH - g.faceH) / 2;
+    if (t) { o.pen([0, 0, 0], 0.5 / 72); o.rect(t.x, t.y, t.w, t.h); }
+    o.ink(hexRgb(CFG.mag.edge.color)); edgeItems(g, 'MG-0000').forEach(t => o.textRot(x + t.cx, y + t.cy, t.size, t.text, t.angle));
+    punchLine(o, x + g.over, y + g.over, g.cutW, g.cutH);
+    o.ink(RGB.navy); o.text(mx, fy + 1.2, 16, 'TEST PIECE', 'center');
+    (t ? ['Guillotine on the outer box. It should slide', 'into the punch with the die on the inner line.', 'Punch, press, then check the edge text.']
+       : ['Punch on the outer line, then press it.', 'Check where the edge text lands; move it', 'with Edge > Text from front edge.'])
+      .forEach((t, j) => o.text(mx, fy + 1.55 + j * 0.16, 8, t, 'center'));
+  }
+  const c0 = L.cells[0].trim || L.cells[0], ty = c0.y + c0.h + 0.4, tx = Math.max(0.5, c0.x);
+  o.pen(RGB.navy, 0.01); o.rect(tx, ty, 1, 1);
+  o.ink(RGB.navy); o.text(tx + 0.5, ty + 0.55, 7, '1 inch', 'center');
+  o.line(tx + 1.4, ty + 0.5, tx + 1.4 + 50 / MM, ty + 0.5);
+  for (let k = 0; k <= 50; k += 5) o.line(tx + 1.4 + k / MM, ty + 0.5 - (k % 10 ? 0.05 : 0.1), tx + 1.4 + k / MM, ty + 0.5);
+  o.text(tx + 1.4 + 25 / MM, ty + 0.75, 7, '50 mm', 'center');
+  [`{{STORE_LOGO}} Print Studio - test sheet - ${base.name}`, `Now set to: cut ${f2(base.w)} x ${f2(base.h)} in - face ${f2(Math.min(base.faceW, base.w))} x ${f2(Math.min(base.faceH, base.h))} in - overprint ${f2(base.over)} in`,
+   'Print at 100% / Actual size. The square must measure exactly 1 inch and the bar 50 mm; if not, the print was scaled.',
+   ...(trim ? [`Guillotine on the thin outer box (${f2(trim.w)} x ${f2(trim.h)} in): the piece should drop into the punch with the die on the inner line.`] : [])]
+    .forEach((t, j) => o.text(tx, ty + 1.4 + j * 0.2, j ? 8 : 10, t));
+  doc.page(page.w, page.h, o);
+  download(doc.blob(), `magis-test-sheet-${CFG.mag.profile}.pdf`);
+}
+
+function syncMagForm() {
+  const c = CFG.mag, b = magBase();
+  $('#mProfile').value = c.profile; $('#mPaper').value = c.paper; $('#mPpi').value = c.ppi;
+  $('#mMargin').value = c.margin; $('#mGap').value = c.gap; $('#mGuide').value = c.guide; $('#mLabels').checked = c.labels; $('#mTight').checked = c.tight;
+  const punch = c.guide === 'outline', trim = punch && c.trim.on;
+  $('#mTrimBox').hidden = !punch; $('#mTrim').checked = c.trim.on; $('#mTrimW').value = c.trim.w; $('#mTrimH').value = c.trim.h;
+  $('#mTrimW').disabled = $('#mTrimH').disabled = !c.trim.on; $('#mTightRow').hidden = trim; $('#mMargin').disabled = $('#mGap').disabled = trim;
+  $$('[data-geo]').forEach(i => { if (document.activeElement !== i) i.value = num(b[i.dataset.geo] || 0); });
+  const E = c.edge;
+  $('#eMode').value = E.mode; $('#eTop').value = E.top; $('#eBottom').value = E.bottom; $('#eSides').value = E.sides;
+  $('#eSize').value = E.size; $('#eColor').value = E.color; $('#eDist').value = E.dist > 0 ? E.dist : ''; $('#eBleed').value = E.bleed; $('#eFlip').checked = E.flip;
+  const g = shape(b, 'portrait'), wraps = Math.min((g.cutW - g.faceW) / 2, (g.cutH - g.faceH) / 2) > 0.05;
+  $('#eNoWrap').hidden = wraps; $('#eMode').disabled = !wraps; $('#eFields').hidden = !wraps || E.mode !== 'info';
+}
+// Edge settings: any change redraws the tiles, the sheet and (if open) the editor
+const edgeSet = (k, v) => { CFG.mag.edge[k] = v; save(); syncMagForm(); renderMag(); if (!$('#ed').hidden) edDraw(); };
+$('#eMode').onchange = e => edgeSet('mode', e.target.value);
+[['#eTop', 'top'], ['#eBottom', 'bottom'], ['#eSides', 'sides']].forEach(([sel, k]) => $(sel).oninput = e => edgeSet(k, e.target.value));
+[['#eSize', 'size'], ['#eBleed', 'bleed']].forEach(([sel, k]) => $(sel).oninput = e => { const v = parseFloat(e.target.value); if (v >= 0) edgeSet(k, v); });
+$('#eDist').oninput = e => { const v = parseFloat(e.target.value); edgeSet('dist', v > 0 ? v : 0); };
+$('#eColor').oninput = e => edgeSet('color', e.target.value);
+$('#eFlip').onchange = e => edgeSet('flip', e.target.checked);
+$('#mProfile').innerHTML = Object.entries(PROFILES).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
+$('#mPaper').innerHTML = Object.entries(PAPERS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
+const setProfile = k => { CFG.mag.profile = k; CFG.mag.guide = PROFILES[k].guide; save(); syncMagForm(); renderMag(); };
+$('#mProfile').onchange = e => setProfile(e.target.value);
+$('#mPaper').onchange = e => { CFG.mag.paper = e.target.value; save(); renderMag(); };
+$('#mPpi').onchange = e => { CFG.mag.ppi = +e.target.value; save(); };
+$('#mGuide').onchange = e => { CFG.mag.guide = e.target.value; save(); syncMagForm(); renderMag(); };
+$('#mTrim').onchange = e => { CFG.mag.trim.on = e.target.checked; save(); syncMagForm(); renderMag(); };
+[['#mTrimW', 'w'], ['#mTrimH', 'h']].forEach(([s, k]) => $(s).oninput = e => { const v = parseFloat(e.target.value); if (v > 0) { CFG.mag.trim[k] = v; save(); renderMag(); } });
+$('#mLabels').onchange = e => { CFG.mag.labels = e.target.checked; save(); };
+$('#mTight').onchange = e => { CFG.mag.tight = e.target.checked; save(); renderMag(); };
+[['#mMargin', 'margin'], ['#mGap', 'gap']].forEach(([s, k]) => $(s).oninput = e => { const v = parseFloat(e.target.value); if (v >= 0) { CFG.mag[k] = v; save(); renderMag(); } });
+$$('[data-geo]').forEach(i => i.oninput = () => { const v = parseFloat(i.value); if (!(v >= 0)) return; (CFG.mag.geo[CFG.mag.profile] ||= {})[i.dataset.geo] = v; save(); renderMag(); });
+$('#mGeoReset').onclick = () => { delete CFG.mag.geo[CFG.mag.profile]; save(); syncMagForm(); renderMag(); };
+$('#mPrev').onclick = () => { mPageIdx--; renderMag(); };
+$('#mNext').onclick = () => { mPageIdx++; renderMag(); };
+$('#mPdf').onclick = magPdf;
+$('#mTest').onclick = magTestPdf;
+$('#mFiles').onchange = e => { addMag([...e.target.files]); e.target.value = ''; };
+$('#mFolder').onchange = e => { addMag([...e.target.files]); e.target.value = ''; };
+armClear('#mClear', () => { mag.items.forEach(drop); mag.items = []; mPageIdx = 0; renderMag(); });
+$('#mGrid').onclick = e => {
+  const b = e.target.closest('[data-act]'), tile = e.target.closest('.tile'); if (!b || !tile) return;
+  const i = mag.items.findIndex(x => x.id === +tile.dataset.id), it = mag.items[i]; if (!it) return;
+  const act = b.dataset.act;
+  if (act === 'edit') return openMagEditor(i);
+  if (act === 'del') { drop(it); mag.items.splice(i, 1); return renderMag(); }
+  if (act === 'orient') { it.orient = it.orient === 'landscape' ? 'portrait' : 'landscape'; it.orientSet = true; }
+  if (act === 'plus') it.copies = Math.min(99, it.copies + 1);
+  if (act === 'minus') it.copies = Math.max(1, it.copies - 1);
+  renderMag(it.id);
+};
+function openMagEditor(i) {
+  const list = mag.items.filter(x => x.status === 'ok');
+  openEditor(list.map(it => ({ img: it, owner: it, title: it.name })), Math.max(0, list.indexOf(mag.items[i])), e => shape(magBase(), e.owner.orient), e => renderMag(e.img.id),
+    { clip: (e, g) => photoBox(g), texts: (e, g) => edgeItems(g, e.img.label) });
+}
+
+// Two-click "clear" (no browser confirm dialogs).
+function armClear(sel, fn) {
+  const b = $(sel), label = b.textContent; let t;
+  b.onclick = () => { if (b.dataset.armed) { clearTimeout(t); delete b.dataset.armed; b.textContent = label; fn(); return; } b.dataset.armed = 1; b.textContent = 'Click again to clear'; t = setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000); };
+}
+
+// =====================================================================
+// PVC CARDS — CR80 on the Canon multi-purpose tray (2 cards per pass). Slot = card's top-left on the tray page, in mm.
+// =====================================================================
+const pvc = { cards: [], defaultBack: null };
+let pSide = 'front', pPageIdx = 0;
+const slotsOn = () => CFG.pvc.slots.filter(s => s.on);
+const backOf = c => c.back || pvc.defaultBack;
+function pvcPlan() {
+  const faces = [];
+  for (const c of pvc.cards) if (c.front && c.front.status === 'ok') for (let k = 1; k <= c.copies; k++) faces.push(c);
+  const n = Math.max(1, slotsOn().length), pages = [];
+  for (let i = 0; i < faces.length; i += n) pages.push(faces.slice(i, i + n));
+  return { faces, pages };
+}
+const cardTurns = (c, side) => (c.orient === 'portrait' ? 1 : 0) + (side === 'back' && +CFG.pvc.backRot ? 2 : 0);
+
+function drawPvcSheet(P) {
+  const p = CFG.pvc, cv = $('#pSheet'), W = p.pageW / MM, H = p.pageH / MM, cssW = Math.min(Math.max(200, cv.parentElement.clientWidth - 34), 360), sc = cssW / W;
+  const ctx = sizeCanvas(cv, cssW, H * sc), base = cardBase(), gl = shape(base, 'landscape');
+  ctx.fillStyle = '#d9dcdf'; ctx.fillRect(0, 0, cssW, H * sc);
+  pPageIdx = Math.max(0, Math.min(pPageIdx, P.pages.length - 1));
+  const pg = P.pages[pPageIdx] || [];
+  slotsOn().forEach((s, j) => {
+    const x = s.x / MM, y = s.y / MM, c = pg[j], img = c && (pSide === 'front' ? c.front : backOf(c));
+    ctx.save(); ctx.beginPath(); rrPath(ctx, x * sc, y * sc, gl.cutW * sc, gl.cutH * sc, CARD.r / MM * sc); ctx.clip();
+    ctx.fillStyle = '#fff'; ctx.fillRect(x * sc, y * sc, gl.cutW * sc, gl.cutH * sc);
+    if (img && img.status === 'ok') {
+      const g = shape(base, c.orient), t = cardTurns(c, pSide);
+      ctx.translate((x - gl.over) * sc, (y - gl.over) * sc);
+      ctx.translate(...[[0, 0], [gl.artW * sc, 0], [gl.artW * sc, gl.artH * sc], [0, gl.artH * sc]][t]); ctx.rotate(t * Math.PI / 2);
+      paint(ctx, img, img.prev, g, sc);
+    } else { ctx.fillStyle = '#9aa5ad'; ctx.font = '700 12px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(c ? 'no back' : `Slot ${j + 1}`, (x + gl.cutW / 2) * sc, (y + gl.cutH / 2) * sc + 4); }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(15,59,82,.35)'; ctx.setLineDash([3, 3]); ctx.beginPath(); rrPath(ctx, x * sc, y * sc, gl.cutW * sc, gl.cutH * sc, CARD.r / MM * sc); ctx.stroke(); ctx.setLineDash([]);
+  });
+  ctx.fillStyle = 'rgba(15,59,82,.55)'; ctx.font = '700 10px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('▲ top of page', cssW / 2, 11);
+  $('#pPage').textContent = `${P.pages.length ? pPageIdx + 1 : 0} / ${P.pages.length}`;
+  $('#pPrev').disabled = pPageIdx <= 0; $('#pNext').disabled = pPageIdx >= P.pages.length - 1;
+}
+function pvcStat(P) {
+  const backs = P.faces.filter(c => backOf(c)).length;
+  $('#pStat').innerHTML = `<b>${P.faces.length}</b> card${P.faces.length === 1 ? '' : 's'} · <b>${P.pages.length}</b> tray pass${P.pages.length === 1 ? '' : 'es'}` + (P.faces.length ? `<br><span class="muted">${backs ? `${backs} with a back` : 'Fronts only'}</span>` : '');
+  $('#pFront').disabled = !P.faces.length; $('#pBack').disabled = !backs;
+}
+const cardEls = new Map();
+function cardTile(c) {
+  let el = cardEls.get(c.id);
+  if (!el) { el = document.createElement('div'); el.className = 'tile'; el.dataset.id = c.id; cardEls.set(c.id, el); }
+  const base = cardBase(), g = shape(base, c.orient), f = c.front, back = backOf(c);
+  if (f.status !== 'ok') {
+    el.innerHTML = f.status === 'loading' ? `<div class="loading">Loading…</div>` : `<div class="err">${esc(f.err)}</div><div class="ctrls"><span class="grow"></span><button class="ic" data-act="del">✕</button></div>`;
+    return el;
+  }
+  el.innerHTML = `<canvas data-act="front" title="Click to adjust the front"></canvas>
+    <div class="meta"><span class="nm" title="${esc(f.name)}">${esc(f.name)}</span>${dpiBadge(dpiOf(f, g))}</div>
+    <div class="backrow" data-backdrop="${c.id}">${back && back.status === 'ok' ? `<canvas data-act="back" title="Click to adjust the back"></canvas>` : ''}
+      <span class="grow muted">${c.back ? 'Back' : back ? 'Shared back' : 'No back: drop one here'}</span>
+      ${c.back ? '<button class="ic" data-act="unback" title="Remove this back">✕</button>' : '<label class="lnk">choose<input type="file" accept="image/*" data-act="backfile" hidden></label>'}</div>
+    <div class="ctrls"><button class="ic" data-act="orient" title="Switch landscape / portrait card">⇄</button>
+      <span class="copies"><button class="ic" data-act="minus">−</button><b>${c.copies}</b><button class="ic" data-act="plus">＋</button></span>
+      <span class="grow"></span><button class="ic" data-act="del" title="Remove">✕</button></div>`;
+  thumb(el.querySelector('[data-act=front]'), f, g, c.orient === 'portrait' ? 170 : 110);
+  const bc = el.querySelector('[data-act=back]'); if (bc) thumb(bc, back, g, 44);
+  return el;
+}
+function renderPvc(onlyId) {
+  later(() => {
+    if (onlyId) { const c = pvc.cards.find(x => x.id === onlyId); if (c) cardTile(c); }
+    else {
+      const gridEl = $('#pGrid'), keep = new Set(pvc.cards.map(c => c.id));
+      for (const [id, el] of cardEls) if (!keep.has(id)) { el.remove(); cardEls.delete(id); }
+      pvc.cards.forEach(c => gridEl.append(cardTile(c)));
+    }
+    const db = pvc.defaultBack, zone = $('#pBackAll');
+    zone.innerHTML = db && db.status === 'ok' ? `<canvas data-act="editall" style="cursor:pointer"></canvas><span class="grow"><b style="color:var(--navy)">Shared back</b> · used on every card without its own back</span><button class="ic" data-act="unall" title="Remove">✕</button>`
+      : `<span class="grow"><b style="color:var(--navy)">Same back on every card?</b> Drop it here.</span><label class="btn ghost sm" style="margin:0">Choose<input type="file" accept="image/*" data-act="allfile" hidden></label>`;
+    if (db && db.status === 'ok') thumb(zone.querySelector('canvas'), db, shape(cardBase(), 'landscape'), 44);
+    const P = pvcPlan(); drawPvcSheet(P); pvcStat(P);
+    $('#pDrop').style.display = pvc.cards.length ? 'none' : '';
+  });
+}
+function addCards(files) {
+  const imgs = files.filter(isImage);
+  if (!imgs.length) return toast('No images in that drop');
+  for (const f of imgs) {
+    const c = { id: ++seq, front: newImg(f, f.name), back: null, copies: 1, orient: 'landscape' };
+    pvc.cards.push(c);
+    ingest(c.front, img => { c.orient = img.oh > img.ow ? 'portrait' : 'landscape'; renderPvc(); });
+  }
+  renderPvc();
+}
+function setBack(target, file) {
+  if (!file || !isImage(file)) return toast('That isn’t an image');
+  const img = newImg(file, file.name, { orientSet: true });
+  if (target === 'all') { drop(pvc.defaultBack); pvc.defaultBack = img; }
+  else { const c = pvc.cards.find(x => x.id === +target); if (!c) return; drop(c.back); c.back = img; }
+  ingest(img, () => renderPvc()); renderPvc();
+}
+async function pvcPdf(side) {
+  const P = pvcPlan(), p = CFG.pvc, slots = slotsOn(), base = cardBase(), gl = shape(base, 'landscape');
+  if (!P.faces.length || !slots.length) return;
+  const btn = $(side === 'front' ? '#pFront' : '#pBack'), was = btn.textContent, doc = new Pdf(), cache = new Map(), W = p.pageW / MM, H = p.pageH / MM;
+  btn.disabled = true;
+  try {
+    for (const pg of P.pages) {
+      const o = new Ops(H);
+      for (const [j, c] of pg.entries()) {
+        const img = side === 'front' ? c.front : backOf(c);
+        if (!img || img.status !== 'ok') continue;
+        const t = cardTurns(c, side), key = `${img.id}:${t}:${c.orient}`;
+        if (!cache.has(key)) { btn.textContent = `Rendering ${cache.size + 1}…`; const r = await renderPiece(img, shape(base, c.orient), +p.ppi, t); cache.set(key, doc.image(r.bytes, r.w, r.h)); }
+        o.image(cache.get(key), slots[j].x / MM - gl.over, slots[j].y / MM - gl.over, gl.artW, gl.artH);
+      }
+      doc.page(W, H, o);
+    }
+    download(doc.blob(), `magis-cards-${side}s-${stamp()}.pdf`);
+    toast(`${side === 'front' ? 'Fronts' : 'Backs'} PDF ready: ${P.pages.length} tray pass${P.pages.length === 1 ? '' : 'es'}`);
+  } catch (e) { console.error(e); toast('Couldn’t build the PDF: ' + e.message); }
+  finally { btn.textContent = was; btn.disabled = false; }
+}
+// Calibration: dashed outline where each card should be, plus a ruler across every edge. Ruler numbers are the
+// correction itself: read the number where the real card edge sits and add it to the slot's X (left/right) or Y (top/bottom).
+function pvcCalPdf() {
+  const p = CFG.pvc, H = p.pageH / MM, o = new Ops(H), doc = new Pdf(), m = v => v / MM, cw = CARD.h, ch = CARD.w;
+  p.slots.forEach((s, i) => {
+    if (!s.on) return;
+    const x = s.x, y = s.y;
+    o.pen(RGB.navy, m(0.15), [m(1), m(0.8)]); o.rrect(m(x), m(y), m(cw), m(ch), m(CARD.r));
+    o.pen(RGB.navy, m(0.12));
+    o.ink(RGB.navy);
+    const ruler = (ex, ey, horiz) => {   // ruler across an edge at (ex, ey); horiz = ruler runs along x (left/right edges)
+      if (horiz) o.line(m(ex - 5), m(ey), m(ex + 5), m(ey)); else o.line(m(ex), m(ey - 5), m(ex), m(ey + 5));
+      for (let d = -5; d <= 5; d += 0.5) {
+        const L = Number.isInteger(d) ? 1.4 : 0.7;
+        if (horiz) o.line(m(ex + d), m(ey - L / 2), m(ex + d), m(ey + L / 2)); else o.line(m(ex - L / 2), m(ey + d), m(ex + L / 2), m(ey + d));
+        if (Number.isInteger(d)) {
+          const lab = d > 0 ? '+' + d : String(d), up = d % 2 === 0;
+          if (horiz) o.text(m(ex + d), m(ey + (up ? -1.1 : 2.4)), 3.6, lab, 'center');
+          else o.text(m(ex + (up ? 1.1 : -1.1)), m(ey + d + 0.45), 3.6, lab, up ? 'left' : 'right');
+        }
+      }
+    };
+    ruler(x, y + ch * 0.3, true); ruler(x + cw, y + ch * 0.3, true);
+    ruler(x + cw * 0.3, y, false); ruler(x + cw * 0.7, y + ch, false);   // staggered so stacked slots' rulers don't collide
+    o.text(m(x + cw / 2), m(y + ch / 2 - 4), 10, `SLOT ${i + 1}`, 'center');
+    o.text(m(x + cw / 2), m(y + ch / 2 + 2), 5, `now X ${num(x)} mm, Y ${num(y)} mm`, 'center');
+    o.text(m(x + cw / 2), m(y + ch / 2 + 7), 4.5, 'Read where the card edge crosses each ruler.', 'center');
+    o.text(m(x + cw / 2), m(y + ch / 2 + 11), 4.5, 'Add left/right to X, top/bottom to Y.', 'center');
+  });
+  o.text(m(p.pageW / 2), m(3), 5, 'TOP OF PAGE', 'center');
+  doc.page(p.pageW / MM, H, o);
+  download(doc.blob(), 'magis-card-tray-calibration.pdf');
+}
+function syncPvcForm() {
+  const p = CFG.pvc;
+  $('#pBleed').value = p.bleed; $('#pSafe').value = p.safe; $('#pW').value = p.pageW; $('#pH').value = p.pageH; $('#pPpi').value = p.ppi; $('#pBackRot').value = p.backRot;
+  p.slots.forEach((s, i) => { $(`#pS${i}x`).value = s.x; $(`#pS${i}y`).value = s.y; });
+  $('#pS1on').checked = p.slots[1].on;
+}
+const pvcNum = (sel, set) => $(sel).oninput = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { set(v); save(); renderPvc(); } };
+pvcNum('#pBleed', v => CFG.pvc.bleed = Math.max(0, v)); pvcNum('#pSafe', v => CFG.pvc.safe = Math.max(0, v));
+pvcNum('#pW', v => CFG.pvc.pageW = v); pvcNum('#pH', v => CFG.pvc.pageH = v);
+[0, 1].forEach(i => { pvcNum(`#pS${i}x`, v => CFG.pvc.slots[i].x = v); pvcNum(`#pS${i}y`, v => CFG.pvc.slots[i].y = v); });
+$('#pS1on').onchange = e => { CFG.pvc.slots[1].on = e.target.checked; save(); renderPvc(); };
+$('#pPpi').onchange = e => { CFG.pvc.ppi = +e.target.value; save(); };
+$('#pBackRot').onchange = e => { CFG.pvc.backRot = +e.target.value; save(); renderPvc(); };
+$('#pFront').onclick = () => pvcPdf('front');
+$('#pBack').onclick = () => pvcPdf('back');
+$('#pCal').onclick = pvcCalPdf;
+$('#pFiles').onchange = e => { addCards([...e.target.files]); e.target.value = ''; };
+$('#pPrev').onclick = () => { pPageIdx--; renderPvc(); };
+$('#pNext').onclick = () => { pPageIdx++; renderPvc(); };
+$('#pSide').onclick = e => { const b = e.target.closest('[data-side]'); if (!b) return; pSide = b.dataset.side; $$('#pSide button').forEach(x => x.classList.toggle('on', x === b)); renderPvc(); };
+armClear('#pClear', () => { pvc.cards.forEach(c => { drop(c.front); drop(c.back); }); pvc.cards = []; pPageIdx = 0; renderPvc(); });
+const cardEditor = (c, side) => openEditor(side === 'front'
+  ? pvc.cards.filter(x => x.front.status === 'ok').map(x => ({ img: x.front, owner: x, title: `${x.front.name} · front` }))
+  : [{ img: backOf(c), owner: c, title: `${c.front.name} · back` }],
+  0, e => shape(cardBase(), e.owner.orient), e => renderPvc(e.owner.id));
+$('#pGrid').onclick = e => {
+  const b = e.target.closest('[data-act]'), tile = e.target.closest('.tile'); if (!b || !tile) return;
+  const i = pvc.cards.findIndex(x => x.id === +tile.dataset.id), c = pvc.cards[i]; if (!c) return;
+  const act = b.dataset.act;
+  if (act === 'front') { const list = pvc.cards.filter(x => x.front.status === 'ok'); cardEditor(c, 'front'); ED.i = Math.max(0, list.indexOf(c)); return edSync(); }
+  if (act === 'back') return backOf(c) === pvc.defaultBack && !c.back ? openEditor([{ img: pvc.defaultBack, owner: { orient: 'landscape' }, title: 'Shared back' }], 0, e => shape(cardBase(), e.owner.orient), () => renderPvc()) : cardEditor(c, 'back');
+  if (act === 'backfile') return;
+  if (act === 'del') { drop(c.front); drop(c.back); pvc.cards.splice(i, 1); return renderPvc(); }
+  if (act === 'unback') { drop(c.back); c.back = null; return renderPvc(); }
+  if (act === 'orient') c.orient = c.orient === 'landscape' ? 'portrait' : 'landscape';
+  if (act === 'plus') c.copies = Math.min(99, c.copies + 1);
+  if (act === 'minus') c.copies = Math.max(1, c.copies - 1);
+  renderPvc();
+};
+$('#pGrid').onchange = e => { if (e.target.dataset.act === 'backfile') setBack(e.target.closest('.tile').dataset.id, e.target.files[0]); };
+$('#pBackAll').onclick = e => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'unall') { drop(pvc.defaultBack); pvc.defaultBack = null; renderPvc(); }
+  if (act === 'editall') openEditor([{ img: pvc.defaultBack, owner: { orient: 'landscape' }, title: 'Shared back' }], 0, en => shape(cardBase(), en.owner.orient), () => renderPvc());
+};
+$('#pBackAll').onchange = e => { if (e.target.dataset.act === 'allfile') setBack('all', e.target.files[0]); };
+
+// =====================================================================
+// EDITOR — drag to pan, wheel/slider to zoom, rotate, flip orientation, copies
+// =====================================================================
+const ED = { list: [], i: 0, geo: null, onChange: null, ppi: 1, extra: {} };
+function openEditor(list, i, geo, onChange, extra = {}) { Object.assign(ED, { list, i, geo, onChange, extra }); $('#ed').hidden = false; edSync(); }
+const edCur = () => ED.list[ED.i];
+function edSync() {
+  const e = edCur(); if (!e) return closeEditor();
+  const img = e.img, g = ED.geo(e), d = dpiOf(img, g);
+  $('#edTitle').textContent = e.title;
+  $('#edDpi').outerHTML = dpiBadge(d).replace('<span class="dpi', '<span id="edDpi" class="dpi');
+  $('#edZoom').min = num(zoomMin(img, g)); $('#edZoom').value = img.zoom;
+  $('#edOrient').hidden = g.square || !e.owner.orient; $('#edOrient').textContent = e.owner.orient === 'landscape' ? '⇄ Make it portrait' : '⇄ Make it landscape';
+  $('#edCopiesWrap').hidden = e.owner.copies == null; $('#edCopies').textContent = e.owner.copies;
+  $('#edPrevI').disabled = ED.i <= 0; $('#edNextI').disabled = ED.i >= ED.list.length - 1;
+  edDraw();
+}
+function edDraw() {
+  const e = edCur(); if (!e) return;
+  const g = ED.geo(e), cv = $('#edCv'), W = cv.clientWidth, H = cv.clientHeight, ctx = sizeCanvas(cv, W, H);
+  ED.ppi = Math.min(W * 0.62 / g.artW, H * 0.82 / g.artH);
+  ctx.fillStyle = '#26333c'; ctx.fillRect(0, 0, W, H);
+  ctx.translate((W - g.artW * ED.ppi) / 2, (H - g.artH * ED.ppi) / 2);
+  if (e.img.status === 'ok') paint(ctx, e.img, e.img.prev, g, ED.ppi, true, ED.extra.clip && ED.extra.clip(e, g));
+  overlay(ctx, g, ED.ppi, true);
+  if (ED.extra.texts) edgeCtx(ctx, ED.extra.texts(e, g), ED.ppi);
+}
+function edChanged(full) { const e = edCur(); if (full) edSync(); else { edDraw(); const d = dpiOf(e.img, ED.geo(e)); $('#edDpi').outerHTML = dpiBadge(d).replace('<span class="dpi', '<span id="edDpi" class="dpi'); } ED.onChange && ED.onChange(e); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function nudge(dxIn, dyIn) {
+  const e = edCur(), f = fit(e.img, ED.geo(e));
+  if (f.slackX > 1e-6) e.img.ox = clamp(e.img.ox + 2 * dxIn / f.slackX, -1, 1);
+  if (f.slackY > 1e-6) e.img.oy = clamp(e.img.oy + 2 * dyIn / f.slackY, -1, 1);
+  edChanged();
+}
+const setZoom = z => { const e = edCur(); e.img.zoom = clamp(z, zoomMin(e.img, ED.geo(e)), 5); $('#edZoom').value = e.img.zoom; edChanged(); };
+function closeEditor() { $('#ed').hidden = true; ED.list = []; }
+const cv = $('#edCv'); let dragAt = null;
+cv.onpointerdown = e => { dragAt = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); };
+cv.onpointermove = e => { if (!dragAt) return; const dx = e.clientX - dragAt[0], dy = e.clientY - dragAt[1]; dragAt = [e.clientX, e.clientY]; nudge(dx / ED.ppi, dy / ED.ppi); };
+cv.onpointerup = cv.onpointercancel = () => { dragAt = null; cv.classList.remove('grabbing'); };
+cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(edCur().img.zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+$('#edZoom').oninput = e => setZoom(+e.target.value);
+$('#edRot').onclick = () => { const img = edCur().img; img.rot = (img.rot + 90) % 360; img.ox = img.oy = 0; edChanged(true); };
+$('#edOrient').onclick = () => { const o = edCur().owner; o.orient = o.orient === 'landscape' ? 'portrait' : 'landscape'; o.orientSet = true; edChanged(true); };
+$('#edReset').onclick = () => { const e = edCur(); Object.assign(e.img, { zoom: e.img.fitZoom ? e.img.fitZoom(ED.geo(e)) : 1, ox: 0, oy: 0 }); edChanged(true); };
+$('#edPlus').onclick = () => { const o = edCur().owner; o.copies = Math.min(99, o.copies + 1); edChanged(true); };
+$('#edMinus').onclick = () => { const o = edCur().owner; o.copies = Math.max(1, o.copies - 1); edChanged(true); };
+$('#edPrevI').onclick = () => { ED.i = Math.max(0, ED.i - 1); edSync(); };
+$('#edNextI').onclick = () => { ED.i = Math.min(ED.list.length - 1, ED.i + 1); edSync(); };
+$('#edDone').onclick = $('#edClose').onclick = closeEditor;
+$('#ed').onclick = e => { if (e.target.id === 'ed') closeEditor(); };
+document.addEventListener('keydown', e => {
+  if ($('#ed').hidden || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
+  const s = e.shiftKey ? 0.1 : 0.02, k = e.key;
+  if (k === 'Escape' || k === 'Enter') closeEditor();
+  else if (k === 'ArrowLeft') nudge(-s, 0); else if (k === 'ArrowRight') nudge(s, 0);
+  else if (k === 'ArrowUp') nudge(0, -s); else if (k === 'ArrowDown') nudge(0, s);
+  else if (k === '+' || k === '=') setZoom(edCur().img.zoom * 1.06); else if (k === '-') setZoom(edCur().img.zoom / 1.06);
+  else if (k === 'r' || k === 'R') $('#edRot').click();
+  else if (k === 'PageDown' || k === ']') $('#edNextI').click(); else if (k === 'PageUp' || k === '[') $('#edPrevI').click();
+  else return;
+  e.preventDefault();
+});
+window.addEventListener('resize', () => { if (!$('#ed').hidden) edDraw(); renderMag(); renderPvc(); });
+
+// =====================================================================
+// DRAG & DROP — files or whole folders, anywhere on the page
+// =====================================================================
+async function dropFiles(dt) {
+  const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  const walk = async en => {
+    if (en.isFile) out.push(await new Promise((r, j) => en.file(r, j)));
+    else if (en.isDirectory) { const rd = en.createReader(); let batch; do { batch = await new Promise((r, j) => rd.readEntries(r, j)); for (const x of batch) await walk(x); } while (batch.length); }
+  };
+  for (const en of entries) await walk(en);
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+let dragDepth = 0, hot = null;
+const setHot = el => { if (hot !== el) { hot && hot.classList.remove('hot'); hot = el; hot && hot.classList.add('hot'); } };
+window.addEventListener('dragenter', e => { if (!e.dataTransfer.types.includes('Files')) return; dragDepth++; document.body.classList.add('dragging'); });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); setHot(null); } });
+window.addEventListener('dragover', e => { e.preventDefault(); setHot(e.target.closest && e.target.closest('[data-backdrop]')); });
+window.addEventListener('drop', async e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  const target = e.target.closest && e.target.closest('[data-backdrop]'); setHot(null);
+  const files = await dropFiles(e.dataTransfer);
+  if (target) return setBack(target.dataset.backdrop, files.find(isImage));
+  if ($('#tab-pvc').classList.contains('on')) addCards(files); else addMag(files);
+});
+window.addEventListener('beforeunload', e => { if (mag.items.length || pvc.cards.length) { e.preventDefault(); e.returnValue = ''; } });
+
+// =====================================================================
+// TABS + ADMIN HOOKUP (only when served from the site and logged in)
+// =====================================================================
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  b.dataset.tab === 'pvc' ? renderPvc() : renderMag();
+});
+let ORDERS = [];
+// Order photos were cropped by the customer to trim + bleed. Scale so their trim lands exactly on the face: the front shows
+// what they framed, and their bleed covers the bit of photo that runs past the front.
+function customerZoom(img, g, o) {
+  if (!o.trim_w || !o.trim_h) return 1;
+  const land = img.ow > img.oh, tw = land ? Math.max(o.trim_w, o.trim_h) : Math.min(o.trim_w, o.trim_h), th = land ? Math.min(o.trim_w, o.trim_h) : Math.max(o.trim_w, o.trim_h);
+  const s = Math.max(g.faceW / (img.ow * tw / (tw + 2 * o.bleed_in)), g.faceH / (img.oh * th / (th + 2 * o.bleed_in)));
+  return clamp(s / Math.max(g.artW / img.ow, g.artH / img.oh), zoomMin(img, g), 5);
+}
+async function importOrder(id) {
+  const o = ORDERS.find(x => x.id === id); if (!o) return;
+  const prof = Object.keys(PROFILES).find(k => PROFILES[k].bundle === o.bundle_key);
+  if (prof && PROFILES[CFG.mag.profile].bundle !== o.bundle_key) setProfile(prof);
+  // the same photo repeated (copies, bulk logo orders) comes in once, with copies, so it downloads and decodes once
+  const groups = [];
+  for (const p of o.photos) { const k = (p.key || p.id) + '|' + p.orientation, g = groups.find(x => x.k === k); if (g) g.n++; else groups.push({ k, p, n: 1 }); }
+  toast(`Importing ${o.order_no}: ${o.photos.length} magnet${o.photos.length === 1 ? '' : 's'}${groups.length < o.photos.length ? ` from ${groups.length} photo${groups.length === 1 ? '' : 's'}` : ''}`);
+  for (const { p, n } of groups) {
+    const it = newImg(null, `${o.order_no} #${p.position + 1}`, { label: o.order_no, orient: p.orientation === 'landscape' ? 'landscape' : 'portrait', orientSet: true, copies: n });
+    mag.items.push(it);
+    fetch(`/api/admin/studio/photos/${p.id}`, { credentials: 'same-origin' })
+      .then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status)))
+      .then(b => { it.blob = b; ingest(it, img => { img.fitZoom = gg => customerZoom(img, gg, o); img.zoom = img.fitZoom(shape(magBase(), img.orient)); renderMag(); }); })
+      .catch(() => { it.status = 'error'; it.err = 'Couldn’t download this photo'; renderMag(); });
+  }
+  renderMag();
+}
+async function initAdmin() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  try {
+    const want = +new URLSearchParams(location.search).get('order');   // "Open in Print Studio" from an order (any status)
+    const r = await fetch('/api/admin/studio/orders' + (want ? '?include=' + want : ''), { credentials: 'same-origin' });
+    if (r.status === 401) { $('#conn').innerHTML = 'Not logged in · <a href="/admin/login">log in</a> to import orders'; return; }
+    if (!r.ok) return;
+    ORDERS = await r.json();
+    $('#conn').innerHTML = `<b>●</b> Connected to admin · ${ORDERS.length} order${ORDERS.length === 1 ? '' : 's'} to print`;
+    const sel = $('#mOrder');
+    sel.innerHTML = `<option value="">Import a paid order… (${ORDERS.length})</option>` + ORDERS.map(o => `<option value="${o.id}">${esc(o.order_no)} · ${o.photos.length}× ${esc(o.bundle_name)} · ${esc(o.name)}${o.status === 'printing' ? ' (printing)' : ''}${o.mock ? ' · mock' : ''}</option>`).join('');
+    sel.hidden = false;
+    sel.onchange = () => { const id = +sel.value; sel.value = ''; if (id) importOrder(id); };
+    if (want) importOrder(want);
+  } catch (e) {}
+}
+
+syncMagForm(); syncPvcForm(); renderMag(); renderPvc(); initAdmin();
+})();
+</script>
+</body>
+</html>

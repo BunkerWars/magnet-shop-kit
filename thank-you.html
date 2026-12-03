@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your Order | Your Magnet Shop</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Bebas+Neue&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="magis.css">
+</head>
+<body class="page-thanks">
+
+  <header class="nav nav--compact" id="nav">
+    <div class="nav__inner">
+      <button class="nav__burger" aria-label="Toggle menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      <nav class="nav__links nav__links--left">
+        <a href="/#about">About</a>
+        <a href="/#sizes">Pricing</a>
+        <a href="/#how">How It Works</a>
+      </nav>
+      <a href="/" class="nav__logo" aria-label="Your Shop home">
+        <span class="logo-script">Your Shop</span>
+        <span class="logo-sub">Photo Magnets</span>
+      </a>
+      <nav class="nav__links nav__links--right">
+        <a href="/#faq">FAQ</a>
+        <a href="/#contact">Contact</a>
+        <a href="/order" class="btn btn--pink btn--pill">Order Now</a>
+      </nav>
+    </div>
+    <nav class="nav__mobile">
+      <a href="/#about">About</a>
+      <a href="/#sizes">Pricing</a>
+      <a href="/#how">How It Works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/#contact">Contact</a>
+      <a href="/order" class="btn btn--pink btn--pill">Order Now</a>
+    </nav>
+  </header>
+
+  <main class="thanks starburst-bg">
+    <div class="container">
+      <div class="thanks__card" id="card">
+        <div class="thanks__spinner" aria-hidden="true"></div>
+        <p class="thanks__wait">Checking on your order…</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer__bottom">
+    <span class="logo-script" style="font-size:2rem">Your Shop</span>
+    <address class="footer__nap">&copy; <span id="year"></span> Your Magnet Shop · Questions? <a href="mailto:hello@example.com">hello@example.com</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></address>
+  </footer>
+
+  <script src="track.js"></script>
+  <script src="script.js"></script>
+  <script>
+  (async function () {
+    const API = '/api/public';
+    const q = new URLSearchParams(location.search);
+    const no = q.get('o'), t = q.get('t'), cancelled = q.get('cancelled');
+    const card = document.getElementById('card');
+    const fmt = c => '$' + (c / 100).toFixed(2);
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    if (!no || !t) { card.innerHTML = `<h1 class="display display--navy">Hmm.</h1><p>We couldn't find that order link. Check your confirmation email, or <a href="/order">start a new order</a>.</p>`; return; }
+
+    async function load() {
+      const r = await fetch(`${API}/orders/${encodeURIComponent(no)}?t=${encodeURIComponent(t)}`);
+      if (!r.ok) throw new Error('not found');
+      return r.json();
+    }
+    function render(o) {
+      const paid = o.payment_status === 'paid';
+      const local = o.delivery === 'local';
+      const steps = local ? ['paid', 'printing', 'delivered'] : ['paid', 'printing', 'shipped', 'delivered'];
+      const idx = Math.max(0, steps.indexOf(o.status));
+      const progress = paid ? `<ol class="thanks__steps">${steps.map((s, i) => `<li class="${i <= idx ? 'done' : ''}">${{ paid: 'Paid', printing: 'Printing', shipped: 'Shipped', delivered: 'Delivered' }[s]}</li>`).join('')}</ol>` : '';
+      const summary = `<table class="thanks__table">
+        <tr><td>${esc(o.bundle_name)} × ${o.qty}</td><td>${fmt(o.subtotal_cents)}</td></tr>
+        <tr><td>${local ? 'Local delivery' : 'Shipping'}</td><td>${o.shipping_cents ? fmt(o.shipping_cents) : 'Free'}</td></tr>
+        <tr class="total"><td>Total</td><td>${fmt(o.total_cents)}</td></tr></table>`;
+      let head, body;
+      if (o.status === 'cancelled') {
+        head = `<h1 class="display display--navy">Order cancelled</h1>`;
+        body = `<p>Order <b>${o.order_no}</b> was cancelled. Want to try again? <a href="/order?bundle=${encodeURIComponent(o.bundle_key)}">Start a fresh order</a>.</p>`;
+      } else if (paid) {
+        head = `<h1 class="display display--pink">Thanks, ${esc(o.first_name)}!</h1>`;
+        body = `<p class="thanks__lead">Order <b>${o.order_no}</b> is confirmed and your ${o.qty} photos are in the print queue. A confirmation is on its way to your inbox.</p>
+          ${progress}
+          ${local ? (o.status === 'delivered' ? '<p>🚗 Hand-delivered. Enjoy your magnets!</p>' : `<p>🚗 <b>Free local delivery.</b> We print within <b>${esc(o.ship_days)} business days</b>, then we'll text or email you to set a time to drop them off.</p>`) : o.tracking_number ? `<p class="thanks__track">📦 ${esc(o.carrier || '')} tracking <a href="${esc(o.tracking_url)}" target="_blank" rel="noopener"><b>${esc(o.tracking_number)}</b></a></p>` : `<p>We print and ship within <b>${esc(o.ship_days)} business days</b>. You'll get tracking by email the moment it leaves.</p>`}
+          ${summary}
+          <p class="muted">Bookmark this page to check status any time.</p>`;
+      } else {
+        head = `<h1 class="display display--navy">${cancelled ? 'Payment not finished' : 'Almost there'}</h1>`;
+        body = `<p class="thanks__lead">Order <b>${o.order_no}</b> is saved with your ${o.qty} photos. ${o.can_pay ? 'Complete payment to send it to the printer.' : 'We\'ll email you a secure payment link shortly.'}</p>
+          ${summary}
+          ${o.can_pay ? `<button class="btn btn--pink btn--pill" id="payBtn">Complete payment &rarr;</button>` : ''}`;
+      }
+      card.innerHTML = head + body;
+      const pay = document.getElementById('payBtn');
+      if (pay) pay.onclick = async () => {
+        pay.disabled = true; pay.textContent = 'One sec…';
+        const r = await fetch(`${API}/orders/${encodeURIComponent(no)}/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.url) location.href = j.url; else if (j.paid) location.reload(); else { alert(j.error || 'Could not start checkout.'); pay.disabled = false; pay.textContent = 'Complete payment →'; }
+      };
+      return paid;
+    }
+
+    try {
+      let o = await load();
+      let paid = render(o);
+      // Webhook race: poll briefly after a successful redirect.
+      let tries = 0;
+      while (!paid && !cancelled && o.status === 'awaiting_payment' && tries++ < 10) {
+        await new Promise(r => setTimeout(r, 3000));
+        o = await load(); paid = render(o);
+      }
+    } catch (e) {
+      card.innerHTML = `<h1 class="display display--navy">Hmm.</h1><p>We couldn't find that order. Check your confirmation email, or <a href="/order">start a new order</a>.</p>`;
+    }
+  })();
+  </script>
+</body>
+</html>

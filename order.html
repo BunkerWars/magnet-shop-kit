@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Build Your Bundle | Your Magnet Shop</title>
+  <meta name="description" content="Pick a pack, upload and crop your photos, check out. Custom 2.5×3.5 photo magnets printed and shipped in 2–3 business days.">
+  <link rel="canonical" href="https://www.example.com/order">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Bebas+Neue&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="magis.css">
+</head>
+<body>
+
+  <header class="nav nav--compact" id="nav">
+    <div class="nav__inner">
+      <button class="nav__burger" aria-label="Toggle menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      <nav class="nav__links nav__links--left">
+        <a href="/#about">About</a>
+        <a href="/#sizes">Pricing</a>
+        <a href="/#how">How It Works</a>
+      </nav>
+      <a href="/" class="nav__logo" aria-label="Your Shop home">
+        <span class="logo-script">Your Shop</span>
+        <span class="logo-sub">Photo Magnets</span>
+      </a>
+      <nav class="nav__links nav__links--right">
+        <a href="/#faq">FAQ</a>
+        <a href="/#contact">Contact</a>
+        <span class="btn btn--pink btn--pill" aria-current="page">Order Now</span>
+      </nav>
+    </div>
+    <nav class="nav__mobile">
+      <a href="/#about">About</a>
+      <a href="/#sizes">Pricing</a>
+      <a href="/#how">How It Works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main class="builder starburst-bg">
+    <div class="container">
+      <div class="builder__title">
+        <h1 class="display display--navy">Build Your Bundle</h1>
+        <p>Three quick steps. Your photos never leave your browser until you hit pay.</p>
+      </div>
+
+      <div class="builder__grid">
+        <div class="builder__main">
+
+          <!-- STEP 1: size -->
+          <section class="step" id="stepSize">
+            <div class="step__head"><span class="step__num">1</span><h2>Pick a size<small>All sizes shown to scale. Rectangles can be portrait or landscape per photo.</small></h2></div>
+            <div class="choices" id="sizeChoices"><p class="muted">Loading sizes…</p></div>
+          </section>
+
+          <!-- STEP 2: pack -->
+          <section class="step is-locked" id="stepPack">
+            <div class="step__head"><span class="step__num">2</span><h2>How many?<small>Bigger packs, lower price per magnet. Shipping is the USPS postage for your pack's weight.</small></h2></div>
+            <div class="choices" id="packChoices"></div>
+          </section>
+
+          <!-- STEP 3: photos -->
+          <section class="step is-locked" id="stepPhotos">
+            <div class="step__head"><span class="step__num">3</span><h2>Add your photos<small>Drag to frame, slide to zoom. The dashed line is the cut line, anything outside it gets trimmed.</small></h2></div>
+            <div class="dropzone" id="dropzone">
+              <b>Tap to choose photos</b>
+              <p>or drag &amp; drop · JPG, PNG or WebP · pick several at once</p>
+              <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/jpg" multiple hidden>
+            </div>
+            <div class="photos" id="photos"></div>
+            <div class="counter" id="counter"></div>
+          </section>
+
+          <!-- STEP 4: shipping -->
+          <section class="step is-locked" id="stepShip">
+            <div class="step__head"><span class="step__num">4</span><h2>Where to?<small>US shipping only for now. We'll email your confirmation and tracking.</small></h2></div>
+            <form id="shipForm" novalidate>
+              <div class="form-grid">
+                <div class="field"><label for="f-name">Full name</label><input id="f-name" name="name" autocomplete="name" required></div>
+                <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" autocomplete="email" required></div>
+                <div class="field"><label for="f-phone">Phone <span>(optional, for delivery texts)</span></label><input id="f-phone" name="phone" type="tel" autocomplete="tel"></div>
+                <div class="field"><label for="f-gift">Gift note <span>(optional)</span></label><input id="f-gift" name="gift_note" maxlength="300" placeholder="Printed on a card in the box"></div>
+                <div class="field full"><label for="f-a1">Street address</label><input id="f-a1" name="address1" autocomplete="address-line1" required></div>
+                <div class="field full"><label for="f-a2">Apt, suite, unit <span>(optional)</span></label><input id="f-a2" name="address2" autocomplete="address-line2"></div>
+                <div class="field"><label for="f-city">City</label><input id="f-city" name="city" autocomplete="address-level2" required></div>
+                <div class="field"><label for="f-state">State</label><select id="f-state" name="state" autocomplete="address-level1" required><option value="">Select…</option></select></div>
+                <div class="field"><label for="f-zip">ZIP</label><input id="f-zip" name="zip" autocomplete="postal-code" inputmode="numeric" pattern="\d{5}(-\d{4})?" required></div>
+                <p class="full delivery-hint" id="deliveryHint" hidden>🚗 Live nearby? Enter your ZIP for <b>free local delivery</b>.</p>
+                <fieldset class="full delivery" id="deliveryBox" hidden>
+                  <legend>Delivery</legend>
+                  <label class="dopt"><input type="radio" name="delivery" value="local"><span><b>Free local delivery 🚗</b><small id="dLocalWhy">You're close by, so we'll drive your magnets to you. We'll text or email to set a time.</small></span><em>Free</em></label>
+                  <label class="dopt"><input type="radio" name="delivery" value="ship" checked><span><b>Ship it</b><small>USPS or UPS, with tracking</small></span><em id="dShipPrice"></em></label>
+                </fieldset>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <!-- SUMMARY -->
+        <aside class="summary" id="summary">
+          <h3>Your bundle</h3>
+          <div id="summaryBody">
+            <div class="summary__row"><span class="muted">Pick a pack to get started</span></div>
+          </div>
+          <button class="btn btn--pink" id="payBtn" disabled>Pick a pack</button>
+          <div class="progress" id="progress"><div class="progress__bar"><i id="progressBar"></i></div><p id="progressText"></p></div>
+          <div class="err" id="err"></div>
+          <p class="summary__note">Secure checkout by PayPal. Pay with your PayPal balance or any major card.</p>
+          <p class="summary__legal">By placing your order you agree to our <a href="/terms" target="_blank">Terms</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</p>
+          <ul class="summary__perks">
+            <li>Printed &amp; shipped in <span id="shipDays">2–3</span> business days</li>
+            <li>Tracking emailed when it leaves</li>
+            <li>Free reprint if anything's wrong</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer__bottom">
+    <span class="logo-script" style="font-size:2rem">Your Shop</span>
+    <address class="footer__nap">&copy; <span id="year"></span> Your Magnet Shop · Questions? <a href="mailto:hello@example.com">hello@example.com</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></address>
+  </footer>
+
+  <script src="track.js"></script>
+  <script src="script.js"></script>
+  <script src="order.js"></script>
+</body>
+</html>

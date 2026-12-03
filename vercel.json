@@ -1,0 +1,56 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60
+    }
+  },
+  "redirects": [
+    { "source": "/2x2-photo-magnets", "destination": "/2-5x3-5-photo-magnets", "permanent": true },
+    { "source": "/2-5x2-5-photo-magnets", "destination": "/2-5x3-5-photo-magnets", "permanent": true },
+    { "source": "/3x3-photo-magnets", "destination": "/2-5x3-5-photo-magnets", "permanent": true },
+    { "source": "/2x3-photo-magnets", "destination": "/2-5x3-5-photo-magnets", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api?__p=/api/:path*" },
+    { "source": "/admin", "destination": "/api?__p=/admin" },
+    { "source": "/admin/:path*", "destination": "/api?__p=/admin/:path*" },
+    { "source": "/feeds/:path*", "destination": "/api?__p=/feeds/:path*" }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}

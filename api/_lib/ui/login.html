@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{STORE_SHORT}} Admin — Login</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Bebas+Neue&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --pink:#f5a3c7; --navy:#0f3b52; --cream:#f3ebe0; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Nunito',sans-serif; background:var(--cream); min-height:100vh; display:grid; place-items:center; }
+    .card { background:#fff; border:2px solid var(--navy); border-radius:16px; padding:2.5rem; width:min(380px,92%); box-shadow:8px 8px 0 var(--pink); text-align:center; }
+    .logo { font-family:'Pacifico',cursive; font-size:3rem; color:var(--pink); line-height:1; padding-bottom:.4em; }
+    .sub { font-family:'Bebas Neue',sans-serif; letter-spacing:.2em; color:var(--navy); margin-bottom:1.5rem; }
+    input { width:100%; padding:.9rem 1rem; border:2px solid var(--navy); border-radius:8px; font:inherit; margin-bottom:1rem; }
+    button { width:100%; padding:.9rem; background:var(--navy); color:#fff; border:0; border-radius:8px; font:inherit; font-weight:800; text-transform:uppercase; cursor:pointer; }
+    .err { color:#c0392b; font-weight:700; margin-bottom:1rem; }
+  </style>
+</head>
+<body>
+  <form class="card" method="POST" action="/api/ui/login">
+    <div class="logo">{{STORE_LOGO}}</div>
+    <div class="sub">Orders &amp; Printing</div>
+    <div class="err" id="err" hidden>Wrong email or password.</div>
+    <input type="email" name="email" placeholder="Email" autocomplete="username" autofocus required>
+    <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+  </form>
+  <script>if (location.search.includes('err')) document.getElementById('err').hidden = false;</script>
+</body>
+</html>
